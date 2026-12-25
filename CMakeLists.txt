@@ -6,6 +6,7 @@ add_library(scalelab
     src/event_queue.cpp
     src/SimulationEngine/SimulationEngine.cpp
     src/Service/Service.cpp
+    src/Metrics/MetricsCollector.cpp
 )
 
 target_include_directories(scalelab PUBLIC src)
