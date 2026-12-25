@@ -8,9 +8,17 @@ namespace scalelab {
 
 using SimTime = std::chrono::milliseconds;
 
+
+enum class EventType {
+    RequestArrival,
+    RequestCompleted,
+};
+
+
 struct Event {
     SimTime at;
     int id;
+    EventType type;
 };
 
 class EventQueue {

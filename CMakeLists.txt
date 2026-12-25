@@ -5,6 +5,7 @@ project(ScaleLab LANGUAGES CXX)
 add_library(scalelab
     src/event_queue.cpp
     src/SimulationEngine/SimulationEngine.cpp
+    src/Service/Service.cpp
 )
 
 target_include_directories(scalelab PUBLIC src)
@@ -16,6 +17,9 @@ if(MSVC)
 else()
     target_compile_options(scalelab PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+add_executable(scalelab_cli src/main.cpp)
+target_link_libraries(scalelab_cli PRIVATE scalelab)
 
 enable_testing()
 add_executable(queue_tests tests/event_queue_test.cpp)
