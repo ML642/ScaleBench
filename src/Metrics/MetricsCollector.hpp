@@ -1,4 +1,4 @@
-#pragma once 
+#pragma once
 
 #include "../event_queue.hpp"
 #include <unordered_map>
@@ -16,7 +16,12 @@ namespace scalelab{
 
             double average_latency_ms() const;
             std::size_t completed_requests() const;
-            
+
+            double min_latency_ms() const;
+            double max_latency_ms() const;
+
+            double percentile_latency_ms(double percentile) const;
+            double throughput(SimTime duration) const;
     };
 }
 

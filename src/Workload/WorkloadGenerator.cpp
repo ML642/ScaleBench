@@ -15,14 +15,14 @@ namespace scalelab{
         auto total_requests = duration.count() * requests_per_second / 1000;
 
         SimTime start_time = engine.current_time();
-    
+
         for(int i = 0; i < total_requests; ++i){
             SimTime offset{i * 1000LL / requests_per_second};
 
             engine.schedule({
                     start_time + offset,
                     i+1,
-                    EventType::RequestArrival
+                    EventType::RequestArrival,
             });
         }
     }

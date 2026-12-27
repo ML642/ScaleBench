@@ -2,9 +2,10 @@
 
 namespace scalelab {
 
-    Service::Service(SimTime processing_time): 
-     processing_time_(processing_time){
-
+    Service::Service(SimTime processing_time,std::size_t service_id):
+        processing_time_(processing_time),
+        service_id_(service_id)
+    {
     }
 
     void Service::handle_event(const Event& event, SimulationEngine& engine){
@@ -20,7 +21,8 @@ namespace scalelab {
             engine.schedule({
                 engine.current_time() + processing_time_,
                 event.id,
-                EventType::RequestCompleted
+                EventType::RequestCompleted,
+                service_id_
             });
             break;
 
@@ -36,12 +38,13 @@ namespace scalelab {
                 engine.schedule({
                     engine.current_time() + processing_time_,
                     id,
-                    EventType::RequestCompleted
+                    EventType::RequestCompleted,
+                    service_id_
                 });
             }
             break;
         default:
             break;
-        }      
+        }
     }
 }

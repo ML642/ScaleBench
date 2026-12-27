@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <chrono>
 #include <optional>
 #include <vector>
@@ -19,15 +20,16 @@ struct Event {
     SimTime at;
     int id;
     EventType type;
+    std::size_t service_id{0};
 };
 
 class EventQueue {
-public:
-    void push(Event event);
-    std::optional<Event> pop();
+    public:
+        void push(Event event);
+        std::optional<Event> pop();
 
-private:
-    std::vector<Event> events_;
+    private:
+        std::vector<Event> events_;
 };
 
 } // namespace scalelab

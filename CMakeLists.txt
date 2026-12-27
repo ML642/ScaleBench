@@ -7,6 +7,8 @@ add_library(scalelab
     src/SimulationEngine/SimulationEngine.cpp
     src/Service/Service.cpp
     src/Metrics/MetricsCollector.cpp
+    src/Workload/WorkloadGenerator.cpp
+    src/LoadBalancer/LoadBalancer.cpp
 )
 
 target_include_directories(scalelab PUBLIC src)
@@ -38,6 +40,7 @@ FetchContent_MakeAvailable(googletest)
 
 add_executable(simulation_engine_tests
     tests/SimulationEngineTest.cpp
+    tests/WorkloadGeneratorTest.cpp
 )
 
 target_link_libraries(simulation_engine_tests
