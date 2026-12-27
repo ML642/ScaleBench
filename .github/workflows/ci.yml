@@ -1,0 +1,51 @@
+name: ScaleBench CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scalebench-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install GoogleTest sources
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends googletest
+
+      - name: Configure C++ debug build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
+            -DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/usr/src/googletest
+
+      - name: Build
+        run: cmake --build build --parallel 2
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+
+  check-image:
+    if: github.event_name == 'pull_request'
+    needs: test
+    uses: ./.github/workflows/deploy.yml
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy.yml
