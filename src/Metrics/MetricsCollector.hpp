@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../event_queue.hpp"
+#include "SimulationEngine/EventQueue.hpp"
 #include <unordered_map>
 #include <vector>
 

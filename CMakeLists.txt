@@ -3,12 +3,13 @@ project(ScaleLab LANGUAGES CXX)
 
 
 add_library(scalelab
-    src/event_queue.cpp
+    src/SimulationEngine/EventQueue.cpp
     src/SimulationEngine/SimulationEngine.cpp
     src/Service/Service.cpp
     src/Metrics/MetricsCollector.cpp
     src/Workload/WorkloadGenerator.cpp
     src/LoadBalancer/LoadBalancer.cpp
+    src/Simulation/SimulationRunner.cpp
 )
 
 target_include_directories(scalelab PUBLIC src)
@@ -49,3 +50,29 @@ target_link_libraries(simulation_engine_tests
 
 include(GoogleTest)
 gtest_discover_tests(simulation_engine_tests)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(CURL 7.66 QUIET)
+    if(CURL_FOUND)
+        add_executable(scalebench
+            src/Benchmark/main.cpp
+            src/Benchmark/BenchmarkRunner.cpp
+            src/Benchmark/Container.cpp
+            src/Config/ArgumentParser.cpp
+            src/Http/HttpClient.cpp
+            src/Metrics/BenchmarkReport.cpp
+        )
+        target_include_directories(scalebench PRIVATE src)
+        target_compile_features(scalebench PRIVATE cxx_std_20)
+        target_compile_options(scalebench PRIVATE -Wall -Wextra -Wpedantic)
+        target_link_libraries(scalebench PRIVATE CURL::libcurl)
+    else()
+        message(STATUS "Skipping scalebench CLI. Install libcurl4-openssl-dev to enable it.")
+    endif()
+endif()
+
+if(TARGET scalebench)
+    add_test(NAME benchmark_help COMMAND scalebench --help)
+    add_test(NAME benchmark_invalid_rate COMMAND scalebench run --image example --rps 0)
+    set_tests_properties(benchmark_invalid_rate PROPERTIES WILL_FAIL TRUE)
+endif()

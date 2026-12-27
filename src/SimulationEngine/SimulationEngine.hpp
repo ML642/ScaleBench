@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../event_queue.hpp"
+#include "EventQueue.hpp"
 
 namespace scalelab {
 

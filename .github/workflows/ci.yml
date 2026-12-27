@@ -21,10 +21,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install GoogleTest sources
+      - name: Install GoogleTest and libcurl
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends googletest
+          sudo apt-get install -y --no-install-recommends googletest libcurl4-openssl-dev
 
       - name: Configure C++ debug build
         run: |

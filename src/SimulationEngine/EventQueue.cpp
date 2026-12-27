@@ -1,4 +1,4 @@
-#include "event_queue.hpp"
+#include "EventQueue.hpp"
 
 #include <cstddef>
 
