@@ -8,11 +8,16 @@
 #include <iostream>
 
 namespace scalebench {
-namespace {
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 
-BenchmarkResult execute(HttpClient& client, const Options& opts, const volatile std::sig_atomic_t& interrupted) {
+Trial run_trial(const std::vector<std::string>& urls, const Options& opts,
+                ILoadBalancingStrategy& strategy, const volatile std::sig_atomic_t& interrupted) {
+    HttpClient client(urls, std::min(32, opts.rps * opts.seconds));
+    client.wait_ready(interrupted);
+    std::vector<unsigned> active(urls.size());
+    std::vector<int> counts(urls.size());
+    int overlapping = 0;
     BenchmarkReport report(opts.rps * opts.seconds);
     const auto start = Clock::now();
     const auto finish = start + std::chrono::seconds(opts.seconds);
@@ -24,18 +29,25 @@ BenchmarkResult execute(HttpClient& client, const Options& opts, const volatile 
     };
 
     while (!interrupted) {
-        auto now = Clock::now();
-        if (now < finish && client.available() && now >= next_send()) {
-            client.send();
-            ++sent;
-        }
-
+        // Drain completions before choosing a replica, including failed transfers.
         client.perform();
         while (auto result = client.next_result()) {
+            --active[result->replica];
+            // Fast errors should never make a failing replica look attractive.
+            if (result->success) strategy.observe(result->replica, result->milliseconds);
             report.record(result->milliseconds, result->success);
         }
 
-        now = Clock::now();
+        auto now = Clock::now();
+        if (now < finish && client.available() && now >= next_send()) {
+            if (client.busy()) ++overlapping;
+            const auto replica = strategy.select(active);
+            client.send(replica);
+            ++active[replica];
+            ++counts[replica];
+            ++sent;
+            continue;
+        }
         if (now >= finish && !client.busy()) break;
 
         // Keep polling after the deadline until in-flight requests finish.
@@ -48,8 +60,7 @@ BenchmarkResult execute(HttpClient& client, const Options& opts, const volatile 
     }
 
     const double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
-    return report.finish(elapsed);
-}
+    return {report.finish(elapsed), std::move(counts), overlapping};
 }
 
 BenchmarkResult run_benchmark(const Options& options, const volatile std::sig_atomic_t& interrupted) {
@@ -58,9 +69,8 @@ BenchmarkResult run_benchmark(const Options& options, const volatile std::sig_at
     std::cout << "GET " << url << " | " << options.rps << " RPS for "
               << options.seconds << " s" << std::endl;
 
-    HttpClient client(url, std::min(32, options.rps * options.seconds));
-    client.wait_ready(interrupted);
-    auto result = execute(client, options, interrupted);
+    auto strategy = make_strategy(Strategy::RoundRobin);
+    auto result = run_trial({url}, options, *strategy, interrupted).result;
     container.remove();
     return result;
 }

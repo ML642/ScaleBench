@@ -1,5 +1,6 @@
 #include "Benchmark/BenchmarkRunner.hpp"
 #include "Benchmark/Compare.hpp"
+#include "Benchmark/Optimize.hpp"
 #include "Simulation/SimulationRunner.hpp"
 #include "Config/ArgumentParser.hpp"
 
@@ -21,6 +22,9 @@ int main(int argc, char** argv) {
 #ifdef SCALEBENCH_HTTP
         std::cout << "scalebench run --image IMAGE [options]\n"
                      "scalebench compare BASE CANDIDATE [--repo DIR] [options]\n"
+                     "scalebench optimize --image IMAGE [--replicas 3] [--rounds 3] [options]\n"
+                     "  --strategies rr,least,p2c,random,shuffle,ewma,wrr,wleast\n"
+                     "  --weights 3,2,1 (one per replica, required for wrr and wleast)\n"
                      "Options: --port 80 --endpoint / --rps 10 --duration 5\n";
 #endif
         return 0;
@@ -34,6 +38,10 @@ int main(int argc, char** argv) {
 #ifdef SCALEBENCH_HTTP
         std::signal(SIGINT, interrupt);
         std::signal(SIGTERM, interrupt);
+        if (options.mode == scalebench::Mode::Optimize) {
+            bool success = scalebench::optimize(options, interrupted);
+            return interrupted ? 130 : (success ? 0 : 1);
+        }
         if (options.mode == scalebench::Mode::Compare) {
             bool success = scalebench::compare(options, interrupted);
             return interrupted ? 130 : (success ? 0 : 1);
@@ -43,7 +51,7 @@ int main(int argc, char** argv) {
         result.print();
         return result.success() ? 0 : 1;
 #else
-        std::cerr << "run and compare require a Linux build with libcurl.\n";
+        std::cerr << "run, compare and optimize require a Linux build with libcurl.\n";
         return 1;
 #endif
     } catch (const std::exception& e) {

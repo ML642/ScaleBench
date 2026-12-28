@@ -9,6 +9,7 @@ add_library(simulation
     src/Metrics/MetricsCollector.cpp
     src/Workload/WorkloadGenerator.cpp
     src/LoadBalancer/LoadBalancer.cpp
+    src/LoadBalancer/Strategy.cpp
     src/Simulation/SimulationRunner.cpp
 )
 
@@ -31,6 +32,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_sources(scalebench PRIVATE
             src/Benchmark/BenchmarkRunner.cpp
             src/Benchmark/Compare.cpp
+            src/Benchmark/Optimize.cpp
             src/Docker/Container.cpp
             src/Docker/Image.cpp
             src/Git/Repository.cpp
@@ -63,6 +65,7 @@ FetchContent_MakeAvailable(googletest)
 add_executable(simulation_engine_tests
     tests/SimulationEngineTest.cpp
     tests/WorkloadGeneratorTest.cpp
+    tests/StrategyTest.cpp
 )
 
 target_link_libraries(simulation_engine_tests

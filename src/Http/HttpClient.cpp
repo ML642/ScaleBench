@@ -18,9 +18,9 @@ struct CurlRuntime {
 size_t discard(char*, size_t size, size_t count, void*) { return size * count; }
 
 using Request = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
-Request request(const std::string& url) {
+Request request() {
     Request handle(curl_easy_init(), curl_easy_cleanup);
-    if (!handle || curl_easy_setopt(handle.get(), CURLOPT_URL, url.c_str()) ||
+    if (!handle ||
         curl_easy_setopt(handle.get(), CURLOPT_PROXY, "") ||
         curl_easy_setopt(handle.get(), CURLOPT_TIMEOUT_MS, 2000L) ||
         curl_easy_setopt(handle.get(), CURLOPT_WRITEFUNCTION, discard))
@@ -40,12 +40,14 @@ void checked(CURLMcode code) {
 
 }
 
-HttpClient::HttpClient(const std::string& url, int concurrency) {
+HttpClient::HttpClient(const std::vector<std::string>& urls, int concurrency) {
+    if (urls.empty() || concurrency < 1) throw std::invalid_argument("Empty HTTP pool");
+    for (const auto& url : urls) targets_.push_back({url, targets_.size()});
     static CurlRuntime runtime;
     multi_.reset(curl_multi_init());
     if (!multi_) throw std::runtime_error("Cannot initialize HTTP pool");
     for (int i = 0; i < concurrency; ++i) {
-        handles_.push_back(request(url));
+        handles_.push_back(request());
         available_.push_back(handles_.back().get());
     }
 }
@@ -57,19 +59,32 @@ HttpClient::~HttpClient() {
     }
 }
 
-void HttpClient::wait_ready(const volatile std::sig_atomic_t& interrupted) {
-    auto* probe = available_.at(0);
-    auto deadline = Clock::now() + 15s;
-    while (!interrupted && Clock::now() < deadline) {
-        if (curl_easy_perform(probe) == CURLE_OK && status(probe) / 100 == 2)
-            return;
-        std::this_thread::sleep_for(200ms);
-    }
-    throw std::runtime_error("No successful readiness GET (last HTTP status " +
-                             std::to_string(status(probe)) + ")");
+void HttpClient::target(CURL* handle, std::size_t replica) {
+    auto& target = targets_.at(replica);
+    // Targets stay at stable addresses until all easy handles are destroyed.
+    if (curl_easy_setopt(handle, CURLOPT_URL, target.url.c_str()) ||
+        curl_easy_setopt(handle, CURLOPT_PRIVATE, &target))
+        throw std::runtime_error("Cannot select HTTP target");
 }
 
-void HttpClient::send() {
+void HttpClient::wait_ready(const volatile std::sig_atomic_t& interrupted) {
+    auto* probe = available_.at(0);
+    for (const auto& endpoint : targets_) {
+        target(probe, endpoint.index);
+        auto deadline = Clock::now() + 15s;
+        while (!interrupted) {
+            if (curl_easy_perform(probe) == CURLE_OK && status(probe) / 100 == 2) break;
+            if (Clock::now() >= deadline)
+                throw std::runtime_error("Readiness GET failed for replica " +
+                    std::to_string(endpoint.index) + " (HTTP " + std::to_string(status(probe)) + ")");
+            std::this_thread::sleep_for(200ms);
+        }
+        if (interrupted) return;
+    }
+}
+
+void HttpClient::send(std::size_t replica) {
+    target(available_.back(), replica);
     checked(curl_multi_add_handle(multi_.get(), available_.back()));
     available_.pop_back();
 }
@@ -88,9 +103,13 @@ std::optional<HttpResult> HttpClient::next_result() {
     bool success = message->data.result == CURLE_OK && status(handle) / 100 == 2;
     curl_off_t us = 0;
     curl_easy_getinfo(handle, CURLINFO_TOTAL_TIME_T, &us);
+    char* data = nullptr;
+    if (curl_easy_getinfo(handle, CURLINFO_PRIVATE, &data) != CURLE_OK || !data)
+        throw std::runtime_error("Missing HTTP target");
+    const auto replica = reinterpret_cast<const Target*>(data)->index;
     checked(curl_multi_remove_handle(multi_.get(), handle));
     available_.push_back(handle);
-    return HttpResult{us / 1000.0, success};
+    return HttpResult{us / 1000.0, success, replica};
 }
 
 void HttpClient::poll(std::chrono::milliseconds timeout) {

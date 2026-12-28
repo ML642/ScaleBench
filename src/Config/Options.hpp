@@ -1,13 +1,15 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 namespace scalebench {
 
     enum class Mode {
         Simulate,
         Run,
-        Compare
+        Compare,
+        Optimize
     };
 
     struct Options {
@@ -21,6 +23,10 @@ namespace scalebench {
         int port = 80;
         int rps = 10;
         int seconds = 5;
+        int replicas = 3;
+        std::vector<unsigned> weights;
+        std::vector<std::string> strategies;
+        int rounds = 3;
     };
 
 }

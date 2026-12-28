@@ -27,6 +27,40 @@ Docker pulls missing images automatically. The application must listen on the co
 
 Readiness probes use the same path for up to about 15 seconds and require a 2xx response. They are excluded from the report. The benchmark uses up to 32 concurrent requests and a two-second timeout. It does not follow redirects. Latency and throughput include failed attempts and the time to finish outstanding requests. Unsent counts scheduled requests that could not start before the deadline. Failures or unsent requests produce a nonzero exit code.
 
+## Compare load balancing strategies
+
+```sh
+./build/bench/scalebench optimize --image nginx:alpine --replicas 3 --rps 150 --duration 5 --rounds 3
+```
+
+ScaleBench routes GET requests directly to 2–16 local replicas (default 3). The RPS and 32 in-flight slots are shared across replicas. Use stateless, disposable targets. The same containers stay up throughout the experiment, so caches and application state persist. No production proxy configuration is changed.
+
+Each round runs the selected strategies sequentially, rotating the starting strategy. Each trial starts a fresh HTTP pool and checks each replica before timing. By default the six unweighted strategies run, so the example schedules 90 seconds of traffic plus setup and drain time.
+
+| CLI key | Strategy | How it chooses a replica |
+| --- | --- | --- |
+| `rr` | Round Robin | Visit replicas in launch order. |
+| `least` | Least Requests | Pick the smallest in-flight count, rotating ties. |
+| `p2c` | Power of Two | Sample two distinct replicas and pick the less busy one. |
+| `random` | Random | Pick uniformly for each request. |
+| `shuffle` | Shuffle | Visit every replica once in a new random order per cycle. |
+| `ewma` | Latency EWMA | Minimize smoothed response time multiplied by the in-flight count plus one. |
+| `wrr` | Smooth Weighted Round Robin | Spread requests over time in proportion to weights. |
+| `wleast` | Weighted Least Requests | Minimize `in_flight / weight` and use smooth weighted rotation among ties. |
+
+Use `--strategies` with at least two distinct keys to focus a comparison. Supply one integer weight (1–1000) per replica in launch order. Weights only change routing, not CPU or memory limits. Passing weights without a strategy list runs all eight strategies.
+
+```sh
+./build/bench/scalebench optimize --image nginx:alpine --replicas 3 \
+  --strategies rr,ewma,wrr,wleast --weights 3,2,1 --rps 120 --duration 5
+```
+
+EWMA samples each replica first, then uses 20% of the latest successful latency and 80% of the previous estimate. Every 16th subsequent request probes a rotating replica so slower instances can recover. Randomized policies use a reproducible seed per round.
+
+Each line gives the counts sent to each replica in launch order. Overlapping counts requests dispatched while another was in flight. Failed or unsent requests disqualify a strategy. If all three are disqualified the command fails. A single surviving strategy is identified separately.
+
+For a P95 recommendation, run at least 3 rounds (default 3, maximum 9). At least one eligible strategy must complete 100 or more requests with 10% or more overlapping in a majority of rounds. The winner must beat every eligible alternative in a majority of rounds and have a median P95 more than 5% lower. These are practical heuristics for this workload, not statistical guarantees. Short tests on a fast local server often yield no recommendation.
+
 ## Compare two Git revisions
 
 Run the host CLI against a trusted local Git repository containing an HTTP app with a Dockerfile at its root. With the CLI on your PATH, run this inside the application repo.
@@ -47,7 +81,7 @@ Delta is candidate minus baseline in the displayed units. A positive P95 delta m
 
 ## Simulator and tests
 
-The single executable defaults to `simulate`. Linux builds with libcurl 7.66 or newer also provide `run` and `compare`. The Dockerfile builds the simulation-only configuration.
+The single executable defaults to `simulate`. Linux builds with libcurl 7.66 or newer also provide `run`, `compare` and `optimize`. The Dockerfile builds the simulation-only configuration.
 
 ```sh
 cmake -S . -B build
