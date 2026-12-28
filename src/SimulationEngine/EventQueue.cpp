@@ -2,7 +2,7 @@
 
 #include <cstddef>
 
-namespace scalelab {
+namespace scalebench {
 
 void EventQueue::push(Event event) {
     events_.push_back(event);
@@ -26,4 +26,4 @@ std::optional<Event> EventQueue::pop() {
     return next;
 }
 
-} // namespace scalelab
+} // namespace scalebench

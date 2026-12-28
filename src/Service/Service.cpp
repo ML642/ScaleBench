@@ -1,6 +1,6 @@
 #include "Service.hpp"
 
-namespace scalelab {
+namespace scalebench {
 
     Service::Service(SimTime processing_time,std::size_t service_id):
         processing_time_(processing_time),

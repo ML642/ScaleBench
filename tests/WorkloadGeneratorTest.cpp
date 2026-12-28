@@ -5,8 +5,8 @@ using namespace std::chrono_literals;
 
 TEST(WorkloadTest, InitialTimeIsZero) {
 
-    scalelab::SimulationEngine engine;
-    scalelab::WorkloadGenerator generator;
+    scalebench::SimulationEngine engine;
+    scalebench::WorkloadGenerator generator;
 
     generator.generate(engine,100,10s);
 

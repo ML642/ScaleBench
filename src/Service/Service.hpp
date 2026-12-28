@@ -3,7 +3,7 @@
 #include "../SimulationEngine/SimulationEngine.hpp"
 #include <queue>
 
-namespace scalelab {
+namespace scalebench {
 
     class Service{
         private:

@@ -4,14 +4,14 @@
 using namespace std::chrono_literals;
 
 TEST(SimulationEngineTest, InitialTimeIsZero) {
-    scalelab::SimulationEngine engine;
+    scalebench::SimulationEngine engine;
 
     EXPECT_EQ(engine.current_time(), 0ms);
 }
 
 
 TEST(SimulationEngineTest, StepAdvancesTimeToNextEvent){
-    scalelab::SimulationEngine engine;
+    scalebench::SimulationEngine engine;
 
 
     engine.schedule({30ms,1 });
@@ -28,7 +28,7 @@ TEST(SimulationEngineTest, StepAdvancesTimeToNextEvent){
 
 
 TEST(SimulationEngineTest, EmptyStepDoesntChangeTheTime){
-    scalelab::SimulationEngine engine;
+    scalebench::SimulationEngine engine;
 
     engine.schedule({10ms,1});
 
@@ -41,7 +41,7 @@ TEST(SimulationEngineTest, EmptyStepDoesntChangeTheTime){
 }
 
 TEST(SimulationEngineTest, CantSchedulePastEvent){
-    scalelab::SimulationEngine engine;
+    scalebench::SimulationEngine engine;
     engine.schedule({10ms,1});
     
     ASSERT_TRUE(engine.step().has_value());

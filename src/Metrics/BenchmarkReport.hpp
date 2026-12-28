@@ -4,11 +4,19 @@
 
 namespace scalebench {
 
+struct BenchmarkResult {
+    int completed, failed, unsent;
+    double throughput, average, p95, p99;
+
+    bool success() const { return completed > 0 && failed == 0 && unsent == 0; }
+    void print() const;
+};
+
 class BenchmarkReport {
 public:
     explicit BenchmarkReport(int planned);
     void record(double milliseconds, bool success);
-    bool print(double elapsed_seconds);
+    BenchmarkResult finish(double elapsed_seconds);
 
 private:
     int planned_;

@@ -19,6 +19,7 @@ FROM ubuntu:24.04 AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /app/build/scalelab_cli /usr/local/bin/scalelab_cli
+COPY --from=builder /app/build/scalebench /usr/local/bin/scalebench
 USER 10001:10001
-ENTRYPOINT ["/usr/local/bin/scalelab_cli"]
+ENTRYPOINT ["/usr/local/bin/scalebench"]
+CMD ["simulate"]

@@ -1,6 +1,6 @@
 #pragma once
 
-namespace scalelab {
+namespace scalebench {
 
     class SimulationRunner {
     public:

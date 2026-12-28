@@ -9,7 +9,7 @@
 
 using namespace std::chrono_literals;
 
-namespace scalelab{
+namespace scalebench{
 
     void SimulationRunner::run()
     {

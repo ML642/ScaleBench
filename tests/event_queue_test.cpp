@@ -2,8 +2,8 @@
 
 #include <iostream>
 
-using scalelab::Event;
-using scalelab::EventQueue;
+using scalebench::Event;
+using scalebench::EventQueue;
 using namespace std::chrono_literals;
 
 bool expect_next(EventQueue& queue, Event expected) {

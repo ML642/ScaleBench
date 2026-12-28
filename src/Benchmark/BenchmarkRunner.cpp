@@ -1,5 +1,5 @@
 #include "BenchmarkRunner.hpp"
-#include "Container.hpp"
+#include "Docker/Container.hpp"
 #include "Http/HttpClient.hpp"
 #include "Metrics/BenchmarkReport.hpp"
 
@@ -12,7 +12,7 @@ namespace {
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 
-bool execute(HttpClient& client, const Options& opts, const volatile std::sig_atomic_t& interrupted) {
+BenchmarkResult execute(HttpClient& client, const Options& opts, const volatile std::sig_atomic_t& interrupted) {
     BenchmarkReport report(opts.rps * opts.seconds);
     const auto start = Clock::now();
     const auto finish = start + std::chrono::seconds(opts.seconds);
@@ -48,11 +48,11 @@ bool execute(HttpClient& client, const Options& opts, const volatile std::sig_at
     }
 
     const double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
-    return !interrupted && report.print(elapsed);
+    return report.finish(elapsed);
 }
 }
 
-bool run_benchmark(const Options& options, const volatile std::sig_atomic_t& interrupted) {
+BenchmarkResult run_benchmark(const Options& options, const volatile std::sig_atomic_t& interrupted) {
     Container container(options.image, options.port);
     auto url = container.url(options.port, options.path);
     std::cout << "GET " << url << " | " << options.rps << " RPS for "
@@ -60,9 +60,9 @@ bool run_benchmark(const Options& options, const volatile std::sig_atomic_t& int
 
     HttpClient client(url, std::min(32, options.rps * options.seconds));
     client.wait_ready(interrupted);
-    bool success = execute(client, options, interrupted);
+    auto result = execute(client, options, interrupted);
     container.remove();
-    return success;
+    return result;
 }
 
 }

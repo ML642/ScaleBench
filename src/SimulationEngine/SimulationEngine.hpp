@@ -2,7 +2,7 @@
 
 #include "EventQueue.hpp"
 
-namespace scalelab {
+namespace scalebench {
 
     class SimulationEngine{
         private:
@@ -19,4 +19,4 @@ namespace scalelab {
 
 
 }
-// namespace  scalelab
+// namespace  scalebench

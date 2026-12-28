@@ -2,7 +2,7 @@
 
 #include "../SimulationEngine/SimulationEngine.hpp"
 
-namespace scalelab{
+namespace scalebench{
     class WorkloadGenerator { 
         public: 
             void generate(

@@ -18,20 +18,50 @@ int number(std::string_view value, int limit) {
 
 Options parse_arguments(int argc, char** argv) {
     Options opts;
-    if (argc < 2 || std::string_view(argv[1]) != "run" || argc % 2)
-        throw std::invalid_argument("Use scalebench run --image IMAGE (see --help)");
-    for (int i = 2; i < argc; i += 2) {
+
+    if (argc == 1) {
+        opts.mode = Mode::Simulate;
+        return opts;
+    }
+
+    if (std::string_view(argv[1]) == "simulate") {
+        if (argc != 2) {
+            throw std::invalid_argument(
+                "simulate does not accept additional arguments"
+            );
+        }
+        opts.mode = Mode::Simulate;
+        return opts;
+    }
+
+    int first_flag = 2;
+    const std::string_view command = argv[1];
+    if (command == "compare") {
+        if (argc < 4 || !*argv[2] || !*argv[3] || *argv[2] == '-' || *argv[3] == '-')
+            throw std::invalid_argument("Expected compare BASE CANDIDATE");
+        opts.mode = Mode::Compare;
+        opts.baseline = argv[2];
+        opts.candidate = argv[3];
+        first_flag = 4;
+    } else if (command != "run") {
+        throw std::invalid_argument("Unknown command (see --help)");
+    }
+    if (argc % 2) throw std::invalid_argument("Missing option value");
+
+    for (int i = first_flag; i < argc; i += 2) {
         std::string_view flag = argv[i], value = argv[i + 1];
-        if (flag == "--image") opts.image = value;
+        if (flag == "--image" && opts.mode == Mode::Run) opts.image = value;
+        else if (flag == "--repo" && opts.mode == Mode::Compare) opts.repo = value;
         else if (flag == "--port") opts.port = number(value, 65535);
         else if (flag == "--endpoint") opts.path = value;
         else if (flag == "--rps") opts.rps = number(value, 1000);
         else if (flag == "--duration") opts.seconds = number(value, 300);
         else throw std::invalid_argument("Unknown option: " + std::string(flag));
     }
-    if (opts.image.empty() || opts.image.front() == '-' ||
-        opts.image.find_first_of(" \t\r\n") != std::string::npos)
+    if (opts.mode == Mode::Run && (opts.image.empty() || opts.image.front() == '-' ||
+        opts.image.find_first_of(" \t\r\n") != std::string::npos))
         throw std::invalid_argument("Expected --image IMAGE");
+
     if (!opts.path.starts_with('/') || opts.path.find_first_of(" \t\r\n#") != std::string::npos)
         throw std::invalid_argument("Expected a path starting with /");
     return opts;

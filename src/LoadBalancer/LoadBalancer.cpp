@@ -1,7 +1,7 @@
 #include "LoadBalancer.hpp"
 #include <stdexcept>
 
-namespace scalelab {
+namespace scalebench {
     LoadBalancer::LoadBalancer(
         std::size_t service_count,
         SimTime processing_time

@@ -5,7 +5,7 @@
 #include <optional>
 #include <vector>
 
-namespace scalelab {
+namespace scalebench {
 
 using SimTime = std::chrono::milliseconds;
 
@@ -32,4 +32,4 @@ class EventQueue {
         std::vector<Event> events_;
 };
 
-} // namespace scalelab
+} // namespace scalebench

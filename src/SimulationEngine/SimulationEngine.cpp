@@ -2,7 +2,7 @@
 
 #include <stdexcept>
 
-namespace scalelab{
+namespace scalebench{
     void SimulationEngine::schedule(Event event){
         // dont allow the engine to schedult past events
         if(event.at < current_time_){

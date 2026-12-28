@@ -1,17 +1,53 @@
-#include "Service/Service.hpp"
-#include "Metrics/MetricsCollector.hpp"
-#include "Workload/WorkloadGenerator.hpp"
-#include "LoadBalancer/LoadBalancer.hpp"
-
-#include <iostream>
-
-using namespace std::chrono_literals;
-
+#include "Benchmark/BenchmarkRunner.hpp"
+#include "Benchmark/Compare.hpp"
 #include "Simulation/SimulationRunner.hpp"
+#include "Config/ArgumentParser.hpp"
 
-int main() {
-    scalelab::SimulationRunner runner;
-    runner.run();
+#include <csignal>
+#include <exception>
+#include <iostream>
+#include <string_view>
 
-    return 0;
+namespace {
+volatile std::sig_atomic_t interrupted = 0;
+#ifdef SCALEBENCH_HTTP
+void interrupt(int) { interrupted = 1; }
+#endif
+}
+
+int main(int argc, char** argv) {
+    if (argc == 2 && std::string_view(argv[1]) == "--help") {
+        std::cout << "scalebench simulate\n";
+#ifdef SCALEBENCH_HTTP
+        std::cout << "scalebench run --image IMAGE [options]\n"
+                     "scalebench compare BASE CANDIDATE [--repo DIR] [options]\n"
+                     "Options: --port 80 --endpoint / --rps 10 --duration 5\n";
+#endif
+        return 0;
+    }
+    try {
+        auto options = scalebench::parse_arguments(argc, argv);
+        if (options.mode == scalebench::Mode::Simulate) {
+            scalebench::SimulationRunner{}.run();
+            return 0;
+        }
+#ifdef SCALEBENCH_HTTP
+        std::signal(SIGINT, interrupt);
+        std::signal(SIGTERM, interrupt);
+        if (options.mode == scalebench::Mode::Compare) {
+            bool success = scalebench::compare(options, interrupted);
+            return interrupted ? 130 : (success ? 0 : 1);
+        }
+        auto result = scalebench::run_benchmark(options, interrupted);
+        if (interrupted) return 130;
+        result.print();
+        return result.success() ? 0 : 1;
+#else
+        std::cerr << "run and compare require a Linux build with libcurl.\n";
+        return 1;
+#endif
+    } catch (const std::exception& e) {
+        std::cerr << "ScaleBench: " << e.what() << '\n';
+        return interrupted ? 130 : 1;
+    }
 }

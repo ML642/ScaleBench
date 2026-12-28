@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace scalelab {
+namespace scalebench {
 
     class LoadBalancer{
         private:

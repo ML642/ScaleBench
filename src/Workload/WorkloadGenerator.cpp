@@ -1,7 +1,7 @@
 #include "WorkloadGenerator.hpp"
 #include <stdexcept>
 
-namespace scalelab{
+namespace scalebench{
 
     void WorkloadGenerator::generate(
         SimulationEngine& engine,

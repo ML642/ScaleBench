@@ -4,7 +4,7 @@
 #include <stdexcept>
 
 
-namespace scalelab{
+namespace scalebench{
     void MetricsCollector::record_arrival(int request_id, SimTime time){
         arrival_times_[request_id] = time;
     }

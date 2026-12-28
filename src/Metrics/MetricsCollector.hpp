@@ -4,7 +4,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace scalelab{
+namespace scalebench{
 
     class MetricsCollector{
         private:
