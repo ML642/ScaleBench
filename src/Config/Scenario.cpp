@@ -77,6 +77,54 @@ Endpoint endpoint(const Json& item) {
     }
     return ep;
 }
+Endpoint parse_endpoints(const Json& config, Traffic& traffic, std::size_t service) {
+    if (!config.contains("endpoints") || !config["endpoints"].is_array() || config["endpoints"].empty())
+        throw std::invalid_argument("Expected a non-empty endpoints array");
+
+    const auto first = traffic.endpoints.size();
+    for (const auto& item : config["endpoints"]) {
+        try {
+            traffic.endpoints.push_back(endpoint(item));
+            traffic.endpoints.back().service = service;
+            traffic.weights.push_back(item.contains("weight") ? integer(item, "weight", 1, 1000) : 1);
+        } catch (const std::invalid_argument& e) {
+            throw std::invalid_argument("endpoints[" + std::to_string(traffic.weights.size() - first) + "]: " + e.what());
+        }
+    }
+    if (config.contains("readiness_path")) return Endpoint{path(config["readiness_path"])};
+    for (auto i = first; i < traffic.endpoints.size(); ++i)
+        if (traffic.endpoints[i].method == "GET") return traffic.endpoints[i];
+    throw std::invalid_argument("Set readiness_path for targets without a GET endpoint");
+}
+
+void parse_services(const Json& services, Traffic& traffic, Options& options) {
+    if (options.mode != Mode::Run)
+        throw std::invalid_argument("Multiple services require the run command");
+    if (!services.is_array() || services.empty() || services.size() > 16)
+        throw std::invalid_argument("Expected 1..16 entries in services");
+    std::set<std::string> names;
+    for (const auto& item : services) {
+        try {
+            fields(item, {"name", "image", "port", "endpoints", "readiness_path"});
+            if (!item.contains("name") || !item.contains("image"))
+                throw std::invalid_argument("Each service needs a name and image");
+            auto name = text(item["name"]);
+            if (name.empty() || name.size() > 63 || name.front() == '-' || name.back() == '-' ||
+                name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") != name.npos ||
+                !names.insert(name).second)
+                throw std::invalid_argument("Expected a unique lowercase DNS label");
+            auto image = text(item["image"]);
+            if (image.empty() || image.front() == '-' || image.find(' ') != image.npos)
+                throw std::invalid_argument("Invalid service image");
+            int port = item.contains("port") ? integer(item, "port", 1, 65535) : 80;
+            auto probe = parse_endpoints(item, traffic, options.services.size());
+            options.services.push_back({name, image, port, std::move(probe)});
+        } catch (const std::invalid_argument& e) {
+            throw std::invalid_argument("services[" + std::to_string(options.services.size()) + "]: " + e.what());
+        }
+    }
+}
+
 }
 
 void parse_scenario(std::istream& input, Options& options) {
@@ -86,28 +134,15 @@ void parse_scenario(std::istream& input, Options& options) {
     } catch (const Json::parse_error& e) {
         throw std::invalid_argument("Invalid JSON at byte " + std::to_string(e.byte));
     }
-    fields(config, {"image", "port", "endpoints", "readiness_path", "stages", "rps", "duration"});
-    if (config.contains("image")) options.image = text(config["image"]);
-    if (config.contains("port")) options.port = integer(config, "port", 1, 65535);
-    if (!config.contains("endpoints") || !config["endpoints"].is_array() || config["endpoints"].empty())
-        throw std::invalid_argument("Expected a non-empty endpoints array");
-
     Traffic traffic;
-    for (const auto& item : config["endpoints"]) {
-        try {
-            traffic.endpoints.push_back(endpoint(item));
-            traffic.weights.push_back(item.contains("weight") ? integer(item, "weight", 1, 1000) : 1);
-        } catch (const std::invalid_argument& e) {
-            throw std::invalid_argument("endpoints[" + std::to_string(traffic.weights.size()) + "]: " + e.what());
-        }
-    }
-    if (config.contains("readiness_path")) {
-        traffic.readiness.path = path(config["readiness_path"]);
+    if (config.contains("services")) {
+        fields(config, {"services", "stages", "rps", "duration"});
+        parse_services(config["services"], traffic, options);
     } else {
-        auto get = std::ranges::find(traffic.endpoints, "GET", &Endpoint::method);
-        if (get == traffic.endpoints.end())
-            throw std::invalid_argument("Set readiness_path for scenarios without a GET endpoint");
-        traffic.readiness = *get;
+        fields(config, {"image", "port", "endpoints", "readiness_path", "stages", "rps", "duration"});
+        if (config.contains("image")) options.image = text(config["image"]);
+        if (config.contains("port")) options.port = integer(config, "port", 1, 65535);
+        traffic.readiness = parse_endpoints(config, traffic, 0);
     }
 
     if (config.contains("stages")) {

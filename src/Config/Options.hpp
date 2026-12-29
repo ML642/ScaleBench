@@ -15,7 +15,15 @@ namespace scalebench {
         Optimize
     };
 
+    struct ServiceConfig {
+        std::string name;
+        std::string image;
+        int port;
+        Endpoint readiness;
+    };
+
     struct Options {
+        std::vector<ServiceConfig> services;
         Mode mode = Mode::Run;
         std::string image;
         std::string repo = ".";

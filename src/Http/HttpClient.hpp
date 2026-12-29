@@ -23,7 +23,8 @@ public:
     HttpClient(const std::vector<std::string>& origins, const Traffic& traffic,
                int concurrency);
     ~HttpClient();
-    void wait_ready(const volatile std::sig_atomic_t& interrupted);
+    void wait_ready(std::size_t replica, const Endpoint& probe, const std::string& name,
+                    const volatile std::sig_atomic_t& interrupted);
     bool available() const { return !available_.empty(); }
     bool busy() const { return available_.size() != handles_.size(); }
     void send(std::size_t replica, std::size_t endpoint);

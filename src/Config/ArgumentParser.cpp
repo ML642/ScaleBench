@@ -138,8 +138,10 @@ Options parse_arguments(int argc, char** argv) {
         if (traffic.endpoints.empty()) traffic.endpoints.push_back({"/"});
         traffic.readiness = traffic.endpoints.front();
     }
+    if (!opts.services.empty() && !image.empty())
+        throw std::invalid_argument("Set images in services and omit --image");
     if (!image.empty()) opts.image = image;
-    if (opts.mode != Mode::Compare && (opts.image.empty() || opts.image.front() == '-' ||
+    if (opts.services.empty() && opts.mode != Mode::Compare && (opts.image.empty() || opts.image.front() == '-' ||
         opts.image.find_first_of(" \t\r\n") != std::string::npos))
         throw std::invalid_argument("Expected --image IMAGE");
 

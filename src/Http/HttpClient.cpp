@@ -102,21 +102,18 @@ void HttpClient::configure(CURL* handle, std::size_t replica, const Endpoint& ep
     }
 }
 
-void HttpClient::wait_ready(const volatile std::sig_atomic_t& interrupted) {
-    auto probe_headers = headers(traffic_.readiness);
-    auto probe_handle = request();
-    auto* probe = probe_handle.get();
-    for (std::size_t replica = 0; replica < origins_.size(); ++replica) {
-        configure(probe, replica, traffic_.readiness, probe_headers.get());
-        auto deadline = Clock::now() + 15s;
-        while (!interrupted) {
-            if (curl_easy_perform(probe) == CURLE_OK && status(probe) / 100 == 2) break;
-            if (Clock::now() >= deadline)
-                throw std::runtime_error("Readiness GET failed for replica " +
-                    std::to_string(replica) + " (HTTP " + std::to_string(status(probe)) + ")");
-            std::this_thread::sleep_for(200ms);
-        }
-        if (interrupted) return;
+void HttpClient::wait_ready(std::size_t replica, const Endpoint& endpoint, const std::string& name,
+                            const volatile std::sig_atomic_t& interrupted) {
+    auto probe_headers = headers(endpoint);
+    auto probe = request();
+    configure(probe.get(), replica, endpoint, probe_headers.get());
+    auto deadline = Clock::now() + 15s;
+    while (!interrupted) {
+        if (curl_easy_perform(probe.get()) == CURLE_OK && status(probe.get()) / 100 == 2) return;
+        if (Clock::now() >= deadline)
+            throw std::runtime_error("Readiness GET failed for " + name +
+                " (HTTP " + std::to_string(status(probe.get())) + ")");
+        std::this_thread::sleep_for(200ms);
     }
 }
 

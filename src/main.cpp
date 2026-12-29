@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
                      "  --strategies rr,least,p2c,random,shuffle,ewma,wrr,wleast\n"
                      "  --weights 3,2,1 (one per replica, required for wrr and wleast)\n"
                      "Options: --port 80 --endpoint / --rps 10 --duration 5\n"
-                     "  --config FILE replaces traffic flags. --image overrides the JSON image.\n"
+                     "  --config FILE replaces traffic flags. For run, use services[] for multiple images.\n"
                      "  Mix GET paths: --endpoint /a --endpoint /b --endpoint-weights 7,3\n"
                      "  Replace --rps and --duration with --stages 10:5,50:10 (RPS:seconds)\n";
 #endif

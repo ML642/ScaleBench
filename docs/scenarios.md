@@ -36,6 +36,29 @@ For your own API, save a file such as `traffic.json`.
 
 This schedules 180 reads and 20 writes. Each write sends the same data. The scheduler mixes independent requests and never passes a response ID into a later request. Use disposable data and a service that can handle repeated writes. During `optimize`, data can persist between trials.
 
+## Multiple services
+
+Use `run` with a `services` array to share one request rate across Docker images. Try [services.json](../examples/services.json) with Nginx and the local example API.
+
+```sh
+docker build -t scalebench-demo:local examples/http
+./build/bench/scalebench run --config examples/services.json
+```
+
+The example sends 100 requests in four seconds. The weights across all endpoints add up to 10.
+
+| Service | Request | Weight | Planned |
+| --- | --- | ---: | ---: |
+| web | GET / | 6 | 60 |
+| catalog | GET /items | 3 | 30 |
+| catalog | POST /items | 1 | 10 |
+
+Each service needs a unique `name`, an `image` and its own `endpoints`. Put `port` and `readiness_path` inside the service too. Keep `stages` or `rps` and `duration` at the top level. Omit `--image`. The report shows totals for each service, each endpoint and the whole run.
+
+ScaleBench starts one container per service (up to 16) on a temporary Docker network. Service names are DNS aliases. Use lowercase letters, digits and interior hyphens, up to 63 characters. For example, an app configured to call `http://catalog:8080/items` can reach the catalog container. Use trusted images with disposable data. Each service starts with its image defaults. ScaleBench does not configure dependencies or pass environment variables.
+
+Traffic starts after every service passes its own readiness check. The services share a pool of 32 concurrent requests. A slow service can consume capacity and affect the others. Containers and the network are cleaned up after the run. The `compare` and `optimize` commands still require the single-image format.
+
 ## Request settings
 
 Each entry in the required, nonempty `endpoints` array has its own settings.

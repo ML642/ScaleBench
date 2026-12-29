@@ -65,3 +65,40 @@ TEST(Scenario, RejectsInvalidRequestsBeforeDockerStarts) {
 }
 }
 }
+
+namespace scalebench {
+TEST(Scenario, RoutesIdenticalPathsToDifferentServicesWithOneSchedule) {
+    auto options = scenario(R"({
+        "services":[
+            {"name":"web","image":"nginx","endpoints":[{"path":"/","weight":3}]},
+            {"name":"orders","image":"demo","port":8080,"readiness_path":"/ready",
+             "endpoints":[{"path":"/","method":"POST","body":{"id":1}}]}
+        ],
+        "rps":10,"duration":2
+    })");
+    ASSERT_EQ(options.services.size(), 2u);
+    EXPECT_EQ(options.services[0].port, 80);
+    EXPECT_EQ(options.services[0].readiness.path, "/");
+    EXPECT_EQ(options.services[1].port, 8080);
+    EXPECT_EQ(options.services[1].readiness.path, "/ready");
+    auto plan = schedule(options.traffic);
+    EXPECT_EQ(plan.size(), 20u);
+    std::vector<int> counts(2);
+    for (auto& request : plan) ++counts.at(options.traffic.endpoints.at(request.endpoint).service);
+    EXPECT_EQ(counts, (std::vector<int>{15, 5}));
+}
+
+TEST(Scenario, ServicesMustBeUnambiguousAndIndependentlyReady) {
+    for (auto config : {
+        R"({"services":[]})",
+        R"({"image":"demo","services":[{"name":"web","image":"demo","endpoints":[{"path":"/"}]}]})",
+        R"({"services":[{"name":"web","image":"-x","endpoints":[{"path":"/"}]}]})",
+        R"({"services":[{"name":"web","image":"demo","endpoints":[{"path":"/"}]},
+                        {"name":"web","image":"demo2","endpoints":[{"path":"/"}]}]})",
+        R"({"services":[{"name":"web","image":"demo","endpoints":[{"path":"/"}]},
+                        {"name":"api","image":"demo2","endpoints":[{"path":"/","method":"POST"}]}]})"
+    }) {
+        EXPECT_THROW(scenario(config), std::invalid_argument) << config;
+    }
+}
+}

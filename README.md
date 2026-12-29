@@ -6,6 +6,7 @@ ScaleBench is a C++20 command-line tool for testing an HTTP service on your mach
 
 | What do you want to find out? | Command |
 | --- | --- |
+| How do several APIs handle a shared request rate? | [Multiple services](docs/scenarios.md#multiple-services) |
 | Can my image serve 100 requests per second? | [`run`](docs/cli.md#run) |
 | Did the last commit slow down this endpoint? | [`compare`](docs/cli.md#compare) |
 | Which routing strategy works best for this workload? | [`optimize`](docs/strategies.md) |

@@ -42,6 +42,12 @@ jobs:
           docker build -t scalebench-demo:local examples/http
           ./build/scalebench run --config examples/scenario.json
 
+      - name: Verify routing across two Docker images
+        run: |
+          ./build/scalebench run --config examples/services.json | tee build/services.txt
+          grep -F 'Service web | completed 60 | failed 0 | unsent 0' build/services.txt
+          grep -F 'Service catalog | completed 40 | failed 0 | unsent 0' build/services.txt
+
   check-image:
     if: github.event_name == 'pull_request'
     needs: test

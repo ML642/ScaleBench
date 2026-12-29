@@ -12,7 +12,9 @@ Start at [main.cpp](../src/main.cpp). It passes arguments to [ArgumentParser](..
 4. When a transfer finishes, the runner decrements the correct counter even on failure. Successful responses also feed latency observations back to the strategy.
 5. [BenchmarkReport](../src/Metrics/BenchmarkReport.cpp) records timings in milliseconds and computes the result after the pool drains. The container owner removes the container on normal completion and attempts cleanup on exceptions.
 
-`run` gives this loop one target. [Optimize](../src/Benchmark/Optimize.cpp) gives it several and starts a fresh trial for each strategy. [Compare](../src/Benchmark/Compare.cpp) runs the same single-target benchmark twice. [Repository](../src/Git/Repository.cpp) creates temporary Git archives and [Image](../src/Docker/Image.cpp) builds and owns their Docker tags. [Command](../src/System/Command.cpp) starts Git and Docker with argument arrays through POSIX spawn.
+With [multiple services](scenarios.md#multiple-services), `run` starts one container per service on a shared temporary Docker network. Each endpoint carries its service index, so the runner sends it directly to the right container and aggregates timings by service. All services share the same schedule and HTTP pool.
+
+For a single image, `run` gives this loop one target. [Optimize](../src/Benchmark/Optimize.cpp) gives it several and starts a fresh trial for each strategy. [Compare](../src/Benchmark/Compare.cpp) runs the same single-target benchmark twice. [Repository](../src/Git/Repository.cpp) creates temporary Git archives and [Image](../src/Docker/Image.cpp) builds and owns their Docker tags. [Command](../src/System/Command.cpp) starts Git and Docker with argument arrays through POSIX spawn.
 
 ## What the simulator shares
 

@@ -18,6 +18,7 @@ struct Endpoint {
     std::string method = "GET";
     std::vector<std::string> headers{};
     std::optional<std::string> body{};
+    std::size_t service = 0;
 };
 
 struct Traffic {

@@ -1,0 +1,32 @@
+{
+  "services": [
+    {
+      "name": "web",
+      "image": "nginx:alpine",
+      "port": 80,
+      "endpoints": [
+        { "path": "/", "weight": 6 }
+      ]
+    },
+    {
+      "name": "catalog",
+      "image": "scalebench-demo:local",
+      "port": 8080,
+      "readiness_path": "/ready",
+      "endpoints": [
+        { "path": "/items", "weight": 3 },
+        {
+          "method": "POST",
+          "path": "/items",
+          "headers": { "X-Example": "create" },
+          "body": { "id": 1 },
+          "weight": 1
+        }
+      ]
+    }
+  ],
+  "stages": [
+    { "rps": 10, "duration": 2 },
+    { "rps": 40, "duration": 2 }
+  ]
+}
