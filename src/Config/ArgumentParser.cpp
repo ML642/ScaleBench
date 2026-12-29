@@ -1,5 +1,7 @@
 #include "ArgumentParser.hpp"
+#include "Scenario.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <stdexcept>
 #include <string_view>
@@ -47,6 +49,22 @@ Options parse_arguments(int argc, char** argv) {
 
     int first_flag = 2;
     const std::string_view command = argv[1];
+    if (command == "import") {
+        if (argc < 4 || std::string_view(argv[2]) != "nginx")
+            throw std::invalid_argument("Expected import nginx FILE");
+        opts.mode = Mode::Import;
+        auto& settings = opts.import_settings;
+        settings.file = argv[3];
+        for (int i = 4; i < argc; ++i) {
+            std::string_view flag = argv[i];
+            if (flag == "--include-writes") settings.include_writes = true;
+            else if (flag == "--port" && i + 1 < argc) settings.port = number(argv[++i], 65535);
+            else if (flag == "--readiness-path" && i + 1 < argc && *argv[i+1])
+                settings.readiness_path = argv[++i];
+            else throw std::invalid_argument("Invalid import option or missing value");
+        }
+        return opts;
+    }
     if (command == "compare") {
         if (argc < 4 || !*argv[2] || !*argv[3] || *argv[2] == '-' || *argv[3] == '-')
             throw std::invalid_argument("Expected compare BASE CANDIDATE");
@@ -61,9 +79,22 @@ Options parse_arguments(int argc, char** argv) {
     }
     if (argc % 2) throw std::invalid_argument("Missing option value");
 
+    auto& traffic = opts.traffic;
+    Stage constant{10, 5};
+    bool fixed_rate = false;
+    bool traffic_flags = false;
+    std::string config;
+    std::string image;
     for (int i = first_flag; i < argc; i += 2) {
         std::string_view flag = argv[i], value = argv[i + 1];
-        if (flag == "--image" && opts.mode != Mode::Compare) opts.image = value;
+        if (flag == "--config") {
+            if (!config.empty() || value.empty()) throw std::invalid_argument("Expected one config file");
+            config = value;
+            continue;
+        }
+        if (flag == "--port" || flag == "--endpoint" || flag == "--endpoint-weights" ||
+            flag == "--stages" || flag == "--rps" || flag == "--duration") traffic_flags = true;
+        if (flag == "--image" && opts.mode != Mode::Compare) image = value;
         else if (flag == "--repo" && opts.mode == Mode::Compare) opts.repo = value;
         else if (flag == "--replicas" && opts.mode == Mode::Optimize) {
             opts.replicas = number(value, 16);
@@ -74,11 +105,40 @@ Options parse_arguments(int argc, char** argv) {
             split_list(value, [&](auto name) { opts.strategies.emplace_back(name); });
         } else if (flag == "--rounds" && opts.mode == Mode::Optimize) opts.rounds = number(value, 9);
         else if (flag == "--port") opts.port = number(value, 65535);
-        else if (flag == "--endpoint") opts.path = value;
-        else if (flag == "--rps") opts.rps = number(value, 1000);
-        else if (flag == "--duration") opts.seconds = number(value, 300);
+        else if (flag == "--endpoint") {
+            if (!value.starts_with('/') || value.find_first_of(" \t\r\n#") != value.npos)
+                throw std::invalid_argument("Expected a path starting with /");
+            if (std::ranges::find(traffic.endpoints, value, &Endpoint::path) != traffic.endpoints.end())
+                throw std::invalid_argument("Duplicate endpoint. Use --endpoint-weights instead");
+            traffic.endpoints.push_back({std::string(value)});
+        } else if (flag == "--endpoint-weights") {
+            split_list(value, [&](auto weight) { traffic.weights.push_back(number(weight, 1000)); });
+        } else if (flag == "--stages") {
+            split_list(value, [&](std::string_view item) {
+                const auto colon = item.find(':');
+                if (colon == item.npos) throw std::invalid_argument("Expected --stages RPS:SECONDS,...");
+                const auto rate = item.substr(0, colon);
+                traffic.stages.push_back({rate == "0" ? 0 : number(rate, 1000),
+                                          number(item.substr(colon + 1), 300)});
+                if (traffic.duration() > 300)
+                    throw std::invalid_argument("Total stage duration exceeds 300 seconds");
+            });
+        } else if (flag == "--rps" || flag == "--duration") {
+            fixed_rate = true;
+            if (flag == "--rps") constant.rps = number(value, 1000);
+            else constant.seconds = number(value, 300);
+        }
         else throw std::invalid_argument("Unknown option: " + std::string(flag));
     }
+    if (!config.empty()) {
+        if (traffic_flags)
+            throw std::invalid_argument("--config replaces --port, --endpoint, --endpoint-weights, --rps, --duration and --stages");
+        load_scenario(config, opts);
+    } else {
+        if (traffic.endpoints.empty()) traffic.endpoints.push_back({"/"});
+        traffic.readiness = traffic.endpoints.front();
+    }
+    if (!image.empty()) opts.image = image;
     if (opts.mode != Mode::Compare && (opts.image.empty() || opts.image.front() == '-' ||
         opts.image.find_first_of(" \t\r\n") != std::string::npos))
         throw std::invalid_argument("Expected --image IMAGE");
@@ -86,8 +146,14 @@ Options parse_arguments(int argc, char** argv) {
     if (!opts.weights.empty() && opts.weights.size() != static_cast<std::size_t>(opts.replicas))
         throw std::invalid_argument("Expected one weight per replica in launch order");
 
-    if (!opts.path.starts_with('/') || opts.path.find_first_of(" \t\r\n#") != std::string::npos)
-        throw std::invalid_argument("Expected a path starting with /");
+    if (traffic.weights.empty()) traffic.weights.assign(traffic.endpoints.size(), 1);
+    if (traffic.weights.size() != traffic.endpoints.size())
+        throw std::invalid_argument("Expected one --endpoint-weights value per --endpoint");
+
+    if (traffic.stages.empty()) traffic.stages.push_back(constant);
+    else if (fixed_rate) throw std::invalid_argument("Use --stages without --rps or --duration");
+    if (std::ranges::none_of(traffic.stages, [](Stage stage) { return stage.rps > 0; }))
+        throw std::invalid_argument("At least one stage must send requests");
     return opts;
 }
 

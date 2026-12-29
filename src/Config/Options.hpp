@@ -1,5 +1,7 @@
 #pragma once
 
+#include "NginxImport.hpp"
+#include "Workload/TrafficPlan.hpp"
 #include <string>
 #include <vector>
 
@@ -7,6 +9,7 @@ namespace scalebench {
 
     enum class Mode {
         Simulate,
+        Import,
         Run,
         Compare,
         Optimize
@@ -18,11 +21,10 @@ namespace scalebench {
         std::string repo = ".";
         std::string baseline;
         std::string candidate;
-        std::string path = "/";
+        Traffic traffic;
+        NginxImport import_settings;
 
         int port = 80;
-        int rps = 10;
-        int seconds = 5;
         int replicas = 3;
         std::vector<unsigned> weights;
         std::vector<std::string> strategies;

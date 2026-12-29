@@ -126,10 +126,10 @@ bool summarize(std::span<const Series> series) {
 bool optimize(const Options& options, const volatile std::sig_atomic_t& interrupted) {
     auto series = select_strategies(options);
     const auto trials = series.size() * options.rounds;
-    std::cout << options.image << " | " << options.replicas << " replicas | " << options.rps
-              << " total RPS | " << options.seconds << " s per trial | "
+    std::cout << options.image << " | " << options.replicas << " replicas | " << options.traffic.describe()
+              << " per trial | "
               << options.rounds << " rounds | " << trials << " trials ("
-              << trials * options.seconds << " s of traffic)" << std::endl;
+              << trials * options.traffic.duration() << " s of traffic)" << std::endl;
     if (!options.weights.empty()) {
         std::cout << "Replica weights:";
         for (auto weight : options.weights) std::cout << ' ' << weight;
@@ -140,7 +140,7 @@ bool optimize(const Options& options, const volatile std::sig_atomic_t& interrup
     for (int i = 0; i < options.replicas; ++i) {
         if (interrupted) return false;
         auto& replica = containers.emplace_back(options.image, options.port);
-        urls.push_back(replica.url(options.port, options.path));
+        urls.push_back(replica.url(options.port, ""));
     }
 
     std::cout << std::fixed << std::setprecision(3);
@@ -150,6 +150,8 @@ bool optimize(const Options& options, const volatile std::sig_atomic_t& interrup
             if (interrupted) return false;
             auto& s = series[(round + slot) % series.size()];
             auto strategy = make_strategy(s.strategy, 42 + round, options.weights);
+            if (options.traffic.endpoints.size() > 1)
+                std::cout << "[" << round + 1 << "] " << s.name << " paths\n";
             const auto trial = run_trial(urls, options, *strategy, interrupted);
             if (interrupted) return false;
             s.record(trial);

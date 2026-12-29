@@ -1,7 +1,7 @@
 FROM ubuntu:24.04 AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        cmake g++ googletest make \
+        cmake g++ googletest nlohmann-json3-dev make \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

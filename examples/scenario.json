@@ -1,0 +1,31 @@
+{
+  "image": "scalebench-demo:local",
+  "port": 8080,
+  "readiness_path": "/ready",
+  "endpoints": [
+    { "method": "GET", "path": "/items", "weight": 6 },
+    {
+      "method": "POST",
+      "path": "/items",
+      "headers": { "X-Example": "create" },
+      "body": { "id": 1 }
+    },
+    {
+      "method": "PUT",
+      "path": "/items/1",
+      "headers": { "X-Example": "replace" },
+      "body": "updated"
+    },
+    {
+      "method": "PATCH",
+      "path": "/items/1",
+      "headers": { "Content-Type": "application/merge-patch+json" },
+      "body": { "stock": 2 }
+    },
+    { "method": "DELETE", "path": "/items/1" }
+  ],
+  "stages": [
+    { "rps": 10, "duration": 2 },
+    { "rps": 40, "duration": 2 }
+  ]
+}

@@ -21,10 +21,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install GoogleTest and libcurl
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends googletest libcurl4-openssl-dev
+          sudo apt-get install -y --no-install-recommends googletest libcurl4-openssl-dev nlohmann-json3-dev
 
       - name: Configure C++ debug build
         run: |
@@ -36,6 +36,11 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build --output-on-failure --no-tests=error
+
+      - name: Verify HTTP methods, headers and bodies
+        run: |
+          docker build -t scalebench-demo:local examples/http
+          ./build/scalebench run --config examples/scenario.json
 
   check-image:
     if: github.event_name == 'pull_request'

@@ -8,6 +8,7 @@ add_library(simulation
     src/Service/Service.cpp
     src/Metrics/MetricsCollector.cpp
     src/Workload/WorkloadGenerator.cpp
+    src/Workload/TrafficPlan.cpp
     src/LoadBalancer/LoadBalancer.cpp
     src/LoadBalancer/Strategy.cpp
     src/Simulation/SimulationRunner.cpp
@@ -23,8 +24,12 @@ else()
     target_compile_options(simulation PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-add_executable(scalebench src/main.cpp src/Config/ArgumentParser.cpp)
-target_link_libraries(scalebench PRIVATE simulation)
+find_package(nlohmann_json 3.10 REQUIRED)
+add_library(scenario src/Config/ArgumentParser.cpp src/Config/Scenario.cpp src/Config/NginxImport.cpp)
+target_link_libraries(scenario PUBLIC simulation PRIVATE nlohmann_json::nlohmann_json)
+
+add_executable(scalebench src/main.cpp)
+target_link_libraries(scalebench PRIVATE scenario)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(CURL 7.66 QUIET)
@@ -66,10 +71,13 @@ add_executable(simulation_engine_tests
     tests/SimulationEngineTest.cpp
     tests/WorkloadGeneratorTest.cpp
     tests/StrategyTest.cpp
+    tests/TrafficPlanTest.cpp
+    tests/ScenarioTest.cpp
+    tests/NginxImportTest.cpp
 )
 
 target_link_libraries(simulation_engine_tests
-    PRIVATE simulation GTest::gtest_main
+    PRIVATE scenario GTest::gtest_main
 )
 
 include(GoogleTest)

@@ -48,9 +48,11 @@ bool compare(const Options& options, const volatile std::sig_atomic_t& interrupt
 
     auto run = options;
     run.image = first.tag();
+    std::cout << "Baseline " << base.substr(0, 12) << " | ";
     auto a = run_benchmark(run, interrupted);
     if (interrupted) return false;
     run.image = second.tag();
+    std::cout << "Candidate " << candidate.substr(0, 12) << " | ";
     auto b = run_benchmark(run, interrupted);
     if (interrupted) return false;
 

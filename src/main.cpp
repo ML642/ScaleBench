@@ -18,19 +18,27 @@ void interrupt(int) { interrupted = 1; }
 
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
-        std::cout << "scalebench simulate\n";
+        std::cout << "scalebench simulate\n"
+                     "scalebench import nginx FILE [--port 80] [--readiness-path /ready] [--include-writes] > traffic.json\n";
 #ifdef SCALEBENCH_HTTP
-        std::cout << "scalebench run --image IMAGE [options]\n"
+        std::cout << "scalebench run (--image IMAGE | --config FILE) [options]\n"
                      "scalebench compare BASE CANDIDATE [--repo DIR] [options]\n"
-                     "scalebench optimize --image IMAGE [--replicas 3] [--rounds 3] [options]\n"
+                     "scalebench optimize (--image IMAGE | --config FILE) [--replicas 3] [--rounds 3] [options]\n"
                      "  --strategies rr,least,p2c,random,shuffle,ewma,wrr,wleast\n"
                      "  --weights 3,2,1 (one per replica, required for wrr and wleast)\n"
-                     "Options: --port 80 --endpoint / --rps 10 --duration 5\n";
+                     "Options: --port 80 --endpoint / --rps 10 --duration 5\n"
+                     "  --config FILE replaces traffic flags. --image overrides the JSON image.\n"
+                     "  Mix GET paths: --endpoint /a --endpoint /b --endpoint-weights 7,3\n"
+                     "  Replace --rps and --duration with --stages 10:5,50:10 (RPS:seconds)\n";
 #endif
         return 0;
     }
     try {
         auto options = scalebench::parse_arguments(argc, argv);
+        if (options.mode == scalebench::Mode::Import) {
+            scalebench::import_log(options.import_settings);
+            return 0;
+        }
         if (options.mode == scalebench::Mode::Simulate) {
             scalebench::SimulationRunner{}.run();
             return 0;

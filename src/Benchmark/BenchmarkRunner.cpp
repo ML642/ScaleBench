@@ -13,20 +13,25 @@ using Clock = std::chrono::steady_clock;
 
 Trial run_trial(const std::vector<std::string>& urls, const Options& opts,
                 ILoadBalancingStrategy& strategy, const volatile std::sig_atomic_t& interrupted) {
-    HttpClient client(urls, std::min(32, opts.rps * opts.seconds));
+    const auto& traffic = opts.traffic;
+    const auto plan = schedule(traffic);
+    const int planned = static_cast<int>(plan.size());
+    HttpClient client(urls, traffic, std::min(32, planned));
     client.wait_ready(interrupted);
     std::vector<unsigned> active(urls.size());
     std::vector<int> counts(urls.size());
     int overlapping = 0;
-    BenchmarkReport report(opts.rps * opts.seconds);
-    const auto start = Clock::now();
-    const auto finish = start + std::chrono::seconds(opts.seconds);
-    int sent = 0;
+    BenchmarkReport report(planned);
+    std::vector<BenchmarkReport> breakdown;
+    if (traffic.endpoints.size() > 1) {
+        std::vector<int> per_path(traffic.endpoints.size());
+        for (const auto& request : plan) ++per_path[request.endpoint];
+        for (int count : per_path) breakdown.emplace_back(count);
+    }
 
-    // Schedule relative to the start so rounding errors do not accumulate.
-    auto next_send = [&] {
-        return start + std::chrono::nanoseconds(sent * 1000000000LL / opts.rps);
-    };
+    const auto start = Clock::now();
+    const auto finish = start + std::chrono::seconds(traffic.duration());
+    std::size_t next = 0;
 
     while (!interrupted) {
         // Drain completions before choosing a replica, including failed transfers.
@@ -36,16 +41,21 @@ Trial run_trial(const std::vector<std::string>& urls, const Options& opts,
             // Fast errors should never make a failing replica look attractive.
             if (result->success) strategy.observe(result->replica, result->milliseconds);
             report.record(result->milliseconds, result->success);
+            if (!breakdown.empty())
+                breakdown[result->endpoint].record(result->milliseconds, result->success);
         }
 
         auto now = Clock::now();
-        if (now < finish && client.available() && now >= next_send()) {
+        // Missed starts stay unsent. Never replay a backlog in the next stage.
+        while (next < plan.size() && now >= start + plan[next].deadline) ++next;
+        const auto due = next < plan.size() ? start + plan[next].offset : finish;
+        if (next < plan.size() && client.available() && now >= due) {
             if (client.busy()) ++overlapping;
             const auto replica = strategy.select(active);
-            client.send(replica);
+            client.send(replica, plan[next].endpoint);
             ++active[replica];
             ++counts[replica];
-            ++sent;
+            ++next;
             continue;
         }
         if (now >= finish && !client.busy()) break;
@@ -53,21 +63,34 @@ Trial run_trial(const std::vector<std::string>& urls, const Options& opts,
         // Keep polling after the deadline until in-flight requests finish.
         auto timeout = 50ms;
         if (client.available() && now < finish) {
-            auto wake = std::min(finish, next_send());
-            timeout = std::clamp(std::chrono::ceil<std::chrono::milliseconds>(wake - now), 0ms, 50ms);
+            timeout = std::clamp(std::chrono::ceil<std::chrono::milliseconds>(due - now), 0ms, 50ms);
         }
         client.poll(timeout);
     }
 
     const double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
+    if (!interrupted) {
+        for (std::size_t i = 0; i < breakdown.size(); ++i) {
+            const auto stats = breakdown[i].finish(elapsed);
+            const auto& endpoint = traffic.endpoints[i];
+            std::cout << "  " << endpoint.method << ' ' << endpoint.path << " | completed " << stats.completed
+                      << " | failed " << stats.failed << " | unsent " << stats.unsent;
+            if (stats.completed) std::cout << " | P95 " << stats.p95 << " ms";
+            std::cout << '\n';
+        }
+    }
     return {report.finish(elapsed), std::move(counts), overlapping};
 }
 
 BenchmarkResult run_benchmark(const Options& options, const volatile std::sig_atomic_t& interrupted) {
     Container container(options.image, options.port);
-    auto url = container.url(options.port, options.path);
-    std::cout << "GET " << url << " | " << options.rps << " RPS for "
-              << options.seconds << " s" << std::endl;
+    auto url = container.url(options.port, "");
+    const auto& endpoints = options.traffic.endpoints;
+    if (endpoints.size() == 1)
+        std::cout << endpoints.front().method << ' ' << url << endpoints.front().path;
+    else
+        std::cout << url << " | " << endpoints.size() << " endpoints";
+    std::cout << " | " << options.traffic.describe() << std::endl;
 
     auto strategy = make_strategy(Strategy::RoundRobin);
     auto result = run_trial({url}, options, *strategy, interrupted).result;

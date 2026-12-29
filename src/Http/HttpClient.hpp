@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Workload/TrafficPlan.hpp"
 #include <curl/curl.h>
 #include <chrono>
 #include <csignal>
@@ -14,16 +15,18 @@ struct HttpResult {
     double milliseconds;
     bool success;
     std::size_t replica;
+    std::size_t endpoint;
 };
 
 class HttpClient {
 public:
-    HttpClient(const std::vector<std::string>& urls, int concurrency);
+    HttpClient(const std::vector<std::string>& origins, const Traffic& traffic,
+               int concurrency);
     ~HttpClient();
     void wait_ready(const volatile std::sig_atomic_t& interrupted);
     bool available() const { return !available_.empty(); }
     bool busy() const { return available_.size() != handles_.size(); }
-    void send(std::size_t replica);
+    void send(std::size_t replica, std::size_t endpoint);
     void perform();
     std::optional<HttpResult> next_result();
     void poll(std::chrono::milliseconds timeout);
@@ -31,10 +34,16 @@ public:
 private:
     using Request = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
     struct Target {
-        std::string url;
-        std::size_t index;
+        std::size_t replica;
+        std::size_t endpoint;
     };
-    void target(CURL* handle, std::size_t replica);
+    static Target& context(CURL* handle);
+    using Headers = std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)>;
+    static Headers headers(const Endpoint& endpoint);
+    void configure(CURL* handle, std::size_t replica, const Endpoint& endpoint, curl_slist* headers);
+    std::vector<std::string> origins_;
+    Traffic traffic_;
+    std::vector<Headers> headers_;
     std::vector<Target> targets_;
     std::vector<Request> handles_;
     std::vector<CURL*> available_;

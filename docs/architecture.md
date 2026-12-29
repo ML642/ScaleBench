@@ -1,0 +1,42 @@
+# Where to start in the code
+
+[CLI](cli.md) · [Simulation timeline](event-queue.md) · [Strategy guide](strategies.md)
+
+Start at [main.cpp](../src/main.cpp). It passes arguments to [ArgumentParser](../src/Config/ArgumentParser.cpp), which returns [Options](../src/Config/Options.hpp). With `--config`, [Scenario](../src/Config/Scenario.cpp) validates the JSON and builds the endpoint list, readiness probe and traffic stages. No arguments means simulation. The [CMake configuration](../CMakeLists.txt) enables the three HTTP commands on Linux when it finds libcurl.
+
+## Trace one real request
+
+1. [BenchmarkRunner](../src/Benchmark/BenchmarkRunner.cpp) creates a [Container](../src/Docker/Container.cpp) and asks Docker for its published loopback port.
+2. `run_trial` checks readiness, starts a monotonic clock and schedules each request relative to the trial start. [TrafficPlan](../src/Workload/TrafficPlan.cpp) assigns an endpoint index, offset and stage deadline to each request. The runner skips missed starts at stage boundaries.
+3. A [strategy](../src/LoadBalancer/Strategy.cpp) chooses a replica using the current in-flight counts. [HttpClient](../src/Http/HttpClient.cpp) associates the transfer with that replica and endpoint through libcurl's private data.
+4. When a transfer finishes, the runner decrements the correct counter even on failure. Successful responses also feed latency observations back to the strategy.
+5. [BenchmarkReport](../src/Metrics/BenchmarkReport.cpp) records timings in milliseconds and computes the result after the pool drains. The container owner removes the container on normal completion and attempts cleanup on exceptions.
+
+`run` gives this loop one target. [Optimize](../src/Benchmark/Optimize.cpp) gives it several and starts a fresh trial for each strategy. [Compare](../src/Benchmark/Compare.cpp) runs the same single-target benchmark twice. [Repository](../src/Git/Repository.cpp) creates temporary Git archives and [Image](../src/Docker/Image.cpp) builds and owns their Docker tags. [Command](../src/System/Command.cpp) starts Git and Docker with argument arrays through POSIX spawn.
+
+## What the simulator shares
+
+[SimulationRunner](../src/Simulation/SimulationRunner.cpp) uses the same strategy interface but advances a virtual clock. [LoadBalancer](../src/LoadBalancer/LoadBalancer.cpp) counts both queued and running requests. [Service](../src/Service/Service.cpp) processes each queue in arrival order. [MetricsCollector](../src/Metrics/MetricsCollector.cpp) measures virtual time from arrival to completion. The simulator does not call Docker or libcurl.
+
+## Add a strategy
+
+1. Add an enum value in [Strategy.hpp](../src/LoadBalancer/Strategy.hpp). Implement `choose` and register the factory case in [Strategy.cpp](../src/LoadBalancer/Strategy.cpp). Return an index into the supplied span.
+2. Add the CLI key and display name to the catalog in [Optimize.cpp](../src/Benchmark/Optimize.cpp). Mark the entry weighted if it requires weights. Update the help in [main.cpp](../src/main.cpp) and the [policy table](strategies.md).
+3. Add a deterministic test to [StrategyTest.cpp](../tests/StrategyTest.cpp). Cover ties and uneven load. For randomized policies supply a fixed seed.
+
+```sh
+cmake --build build/bench -j2
+ctest --test-dir build/bench -R Strategy --output-on-failure
+ctest --test-dir build/bench --output-on-failure
+```
+
+The test suite runs without Docker. To exercise real routing, run a short comparison against Nginx and check that the per-replica counts add up to the number sent. A one-round test checks wiring only.
+
+## What CI checks
+
+[ci.yml](../.github/workflows/ci.yml) builds and tests the project on Ubuntu for pull requests and pushes to main. It then calls [deploy.yml](../.github/workflows/deploy.yml), which builds the [simulator image](../Dockerfile) and checks that the simulation completes requests. On pushes to main, the workflow publishes the image to GHCR under the commit SHA and `latest`.
+
+
+## Log import
+
+[NginxImport](../src/Config/NginxImport.cpp) counts requests by UTC second and by method and path. It combines consecutive seconds with equal rates into stages and validates the resulting JSON with the scenario parser. Import runs locally without Docker or libcurl.
