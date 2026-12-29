@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>ScaleBench · Сравнение версий</title>
+<style>
+:root{color-scheme:light;--text:#142f3a;--sub:#546672;--line:#dce4e7;--a:#465fb0;--b:#007f6d;--paper:#fff}
+*{box-sizing:border-box}
+body{margin:0;color:var(--text);background:#f3f6f7;font:15px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,nav{width:min(1140px,94%);margin:auto}
+header{background:#102e39;color:white}
+nav,.heading,.legend,.bar,.plotrow,.title{display:flex;align-items:center;gap:14px}
+nav,.title,.heading{justify-content:space-between;flex-wrap:wrap}
+nav{padding:18px 0}
+.brand{font-size:20px;letter-spacing:-.7px;font-weight:700;display:flex;align-items:center;gap:10px}
+button,select{font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:inherit;background:white}
+nav button{background:#234651;border-color:#44636b;color:white;font-size:14px}
+nav button:hover{background:#305761}
+:focus-visible{outline:3px solid #ee9a40;outline-offset:3px}
+main{padding:26px 0 42px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.2;letter-spacing:-1.3px;overflow-wrap:anywhere}
+h2{font-size:21px;letter-spacing:-.45px}
+small,p,.muted{color:var(--sub);font-size:14px}
+.title{padding:4px 0 22px}
+.title p{margin-top:5px}
+.legend{gap:20px;flex-wrap:wrap;font-size:14px}
+.legend>div{border-left:4px solid var(--a);padding-left:12px}
+.legend>div+div{border-color:var(--b)}
+code{display:block;font:600 16px/1.5 Consolas,monospace}
+.filters{display:grid;grid-template-columns:1.8fr 1fr 1.15fr;gap:16px}
+.filters label{font-size:13px;font-weight:600;min-width:0}
+select{max-width:100%;font-size:14px}
+.filters select{margin-top:5px;display:block;width:100%;font-weight:400}
+section,.card{border:1px solid var(--line);border-radius:14px;background:var(--paper)}
+section{padding:22px 24px;margin-top:16px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
+.card{padding:16px;text-align:left;overflow-wrap:anywhere}
+.card[aria-pressed=true]{border-color:#258d7b;box-shadow:inset 0 0 0 1px #258d7b;background:#f4fffb}
+.card small{display:block;font-size:13px}
+.card strong{display:block;font-size:clamp(18px,2.1vw,26px);font-weight:650;margin:4px 0;letter-spacing:-.6px}
+.card em{font-size:14px;font-weight:600;font-style:normal;display:inline-block;margin-left:6px;letter-spacing:0}
+.better{color:#00725a}
+.worse{color:#ae4034}
+#caption{margin-top:6px}
+#chart{margin:14px 0}
+.plotrow{padding:14px 0;border-top:1px solid var(--line)}
+.axis{width:125px;font-weight:600;overflow-wrap:anywhere}
+.axis small{display:block;font-weight:400;font-size:12px}
+.pair{flex:1;min-width:0}
+.bar{gap:10px;font-size:14px}
+.bar+.bar{margin-top:7px}
+.bar b{color:var(--a)}
+.bar.candidate b{color:var(--b)}
+.track{background:#edf1f3;border-radius:4px;flex:1;height:16px}
+.track i{display:block;height:100%;border-radius:4px;background:var(--a)}
+.candidate .track i{background:var(--b)}
+.bar span{font-weight:600;text-align:right;width:84px}
+.plotrow>strong{font-size:16px;width:98px;text-align:right}
+.note{padding:11px 14px;background:#edf5f5;border-radius:8px;font-size:13px}
+.scroll{overflow-x:auto;margin-top:12px}
+table{width:100%;font-size:14px;border-collapse:collapse;white-space:nowrap}
+td,th{padding:9px 12px;text-align:right;border-bottom:1px solid var(--line)}
+th{font-size:13px;font-weight:600;color:var(--sub);background:#f4f7f8}
+td:first-child,th:first-child{text-align:left}
+tbody tr:hover{background:#eff6f6}
+tbody tr:last-child td{border-bottom:0}
+#message{color:#a63628}
+footer{padding:16px 4px;font-size:13px;color:var(--sub);overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:750px){
+ main{padding-top:16px}.filters{grid-template-columns:1fr 1fr;gap:10px}.filters label:first-child{grid-column:span 2}
+ .cards{grid-template-columns:1fr 1fr;gap:8px}.card{padding:12px}.card em{display:block;margin-left:0}
+ section{padding:16px}.plotrow{gap:8px;display:grid;grid-template-columns:1fr 80px}
+ .axis{width:auto}.axis small{display:inline;margin-left:8px}.pair{grid-row:2;grid-column:span 2}.bar span{width:72px}
+ .plotrow>strong{width:auto}.heading{gap:8px}.brand{font-size:17px}nav button{padding:8px;font-size:12px}
+}
+@media print{body{background:white}nav button,.filters{display:none}section,.card,.plotrow{break-inside:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header><nav>
+<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="6" height="10" x="1" y="16" rx="2" fill="#68b8cb"/><rect width="6" height="18" x="11" y="8" rx="2" fill="#6ad9bf"/><rect width="6" height="24" x="21" y="2" rx="2" fill="#e1fff6"/></svg>ScaleBench</div>
+<button id="add">＋ Добавить отчёты</button><input id="files" type="file" accept=".html,.htm" multiple hidden>
+</nav></header>
+<main>
+<noscript>Для просмотра графика включите JavaScript в браузере.</noscript>
+<div class="title">
+<div><h1 id="project"></h1><p id="subtitle"></p></div>
+<div class="legend"><div>А · Базовая версия<code id="base"></code></div><div>B · Новая версия<code id="candidate"></code></div></div>
+</div>
+<div class="filters">
+<label>Сравнение<select id="report"></select></label>
+<label>Сервис<select id="scope"></select></label>
+<label>Нагрузка на весь стек<select id="stage"></select></label>
+</div>
+<p role="alert" id="message"></p>
+<div class="cards" id="cards"></div>
+<section>
+<div class="heading"><h2 id="chartTitle"></h2><select id="metric" aria-label="Метрика графика"></select></div>
+<p id="caption"></p>
+<div id="chart" aria-live="polite"></div>
+<p class="note" id="note"></p>
+</section>
+<section>
+<h2>Сводка по версиям</h2>
+<div class="scroll"><table><thead><tr><th>Метрика</th><th>А</th><th>B</th><th>Разница B − А</th><th>Изменение</th></tr></thead><tbody id="metrics"></tbody></table></div>
+</section>
+<section id="historySection" hidden>
+<h2>Другие замеры проекта</h2>
+<p>Выбранная метрика для того же сервиса и плана нагрузки. Перед сравнением проверьте, что совпадают данные, маршруты и условия запуска.</p>
+<div id="history"></div>
+</section>
+<footer>Все данные хранятся в этом файле. Можно открыть несколько отчётов ScaleBench через «Добавить отчёты». Загруженные файлы доступны до перезагрузки страницы.</footer>
+</main>
+<script type="application/json" id="scalebench-data">__SCALEBENCH_DATA__</script>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const reports = [JSON.parse(el('scalebench-data').textContent)];
+const fields = {
+  p95:['P95','мс',-1], p99:['P99','мс',-1], average:['Среднее время','мс',-1],
+  throughput:['Пропускная способность','RPS',1], coverage:['Выполнение плана','%',1],
+  completed:['Завершено','',1], failed:['Ошибки','',-1], unsent:['Не отправлено','',-1]
+};
+const longDate = time => new Date(time*1000).toLocaleString('ru-RU');
+const sha = hash => hash.slice(0,8);
+const num = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
+const fmt = x => x == null ? '—' : num.format(x);
+const signed = x => x == null ? '—' : (x>0?'+':'')+fmt(x);
+const delta = (a,b) => a==null || b==null ? null : b-a;
+const percent = (a,b) => a && b!=null ? signed((b-a)*100/a)+'%' : '—';
+const state = (a,b,key) => {
+  const change = delta(a,b)*fields[key][2];
+  return change>0 ? 'better' : change<0 ? 'worse' : '';
+};
+const current = () => reports[Number(el('report').value)];
+const metric = (row,key) => key==='coverage'
+  ? (row.completed+row.unsent ? 100*(row.completed-row.failed)/(row.completed+row.unsent) : null)
+  : row[key];
+const getRow = data => data.rows.find(x=>x.service===el('scope').value && x.stage===Number(el('stage').value));
+const text = (tag, content, cls='') => {
+  const node=document.createElement(tag);
+  node.className=cls;
+  node.textContent=content;
+  return node;
+};
+const options = (id, entries) => el(id).replaceChildren(...entries.map(([value,label])=>new Option(label,value)));
+const stageLabel = (data,i) => i ? i+' · '+data.stages[i-1].rps+' RPS · '+data.stages[i-1].seconds+' с' : 'Весь тест';
+function loadReport(){
+  const data=current();
+  document.title=data.project+' · ScaleBench';
+  el('project').textContent=data.project;
+  el('subtitle').textContent=longDate(data.timestamp)+'  ·  Раундов на версию — '+data.rows[0].a.rounds.length;
+  for(const name of ['base','candidate']){
+    el(name).textContent=sha(data[name]);
+    el(name).title=data[name];
+  }
+  options('scope',data.rows.filter(x=>!x.stage).map(x=>[x.service,x.service||'Все сервисы']));
+  options('stage',data.rows.filter(x=>!x.service).map(x=>[x.stage,stageLabel(data,x.stage)]));
+  render();
+}
+function plot(id,groups,key){
+  const max=Math.max(0,...groups.flatMap(g=>[g.a,g.b]))||1;
+  el(id).replaceChildren();
+  for(const {title,meta,a,b} of groups){
+    const row=text('div','','plotrow');
+    const label=text('div',title,'axis');
+    label.append(text('small',meta));
+    const pair=text('div','','pair');
+    for(const [letter,value] of [['A',a],['B',b]]){
+      const bar=text('div','',letter==='A'?'bar':'bar candidate');
+      const track=text('div','','track');
+      const fill=text('i','');
+      fill.style.width=100*value/max+'%';
+      track.append(fill);
+      bar.append(text('b',letter),track,text('span',fmt(value)));
+      pair.append(bar);
+    }
+    row.append(label,pair,text('strong',percent(a,b),state(a,b,key)));
+    el(id).append(row);
+  }
+}
+function render(){
+  const data=current(), row=getRow(data), key=el('metric').value;
+  const [name,unit]=fields[key], [a,b]=[row.a.summary,row.b.summary];
+  el('cards').replaceChildren();
+  el('metrics').replaceChildren();
+  for(const [k,[label,u]] of Object.entries(fields)){
+    const va=metric(a,k), vb=metric(b,k);
+    if(['p95','p99','throughput','coverage'].includes(k)){
+      const card=text('button','','card');
+      const value=text('strong',fmt(vb)+(u?' '+u:''));
+      value.append(text('em',percent(va,vb),state(va,vb,k)));
+      card.append(text('small',label+' · B'),value,text('small','A · '+fmt(va)+(u?' '+u:'')));
+      card.setAttribute('aria-pressed',String(key===k));
+      card.onclick=()=>{el('metric').value=k;render();};
+      el('cards').append(card);
+    }
+    const tr=text('tr','');
+    tr.append(text('td',label+(u?', '+u:'')),text('td',fmt(va)),text('td',fmt(vb)),
+              text('td',signed(delta(va,vb))+(k==='coverage'?' п.п.':'')),text('td',percent(va,vb),state(va,vb,k)));
+    el('metrics').append(tr);
+  }
+  const stages=data.rows.filter(x=>x.service===row.service && x.stage);
+  const viewStages=!row.stage && stages.length>0;
+  let groups;
+  if(viewStages){
+    groups=stages.map(x=>({title:data.stages[x.stage-1].rps+' RPS',meta:'Этап '+x.stage+' · '+data.stages[x.stage-1].seconds+' с',
+      a:metric(x.a.summary,key),b:metric(x.b.summary,key)}));
+  } else {
+    groups=row.a.rounds.map((sample,i)=>({title:'Раунд '+(i+1),meta:i%2?'B → A':'A → B',
+      a:metric(sample,key),b:metric(row.b.rounds[i],key)}));
+  }
+  el('chartTitle').textContent=name+(unit?', '+unit:'');
+  el('caption').textContent=(viewStages?'По ступеням нагрузки. Выберите ступень, чтобы увидеть каждый раунд. ':'По раундам. ')+
+      'Справа показано изменение относительно A.';
+  plot('chart',groups,key);
+  el('note').textContent='Задержки и RPS в сводке — медианы по раундам, счётчики — суммы. Выполнение плана учитывает только успешные ответы. '+
+    (a.unsent+b.unsent?'Часть запросов не отправлена. Они исключены из задержек. ':'')+
+    (data.stages.length>1?'RPS ступени рассчитан по её плановой длительности. ':'')+
+    'Прочерк означает, что данных нет или базовое значение для процента равно нулю.';
+  const history=reports.filter(r=>r.project===data.project && JSON.stringify(r.stages)===JSON.stringify(data.stages) && getRow(r))
+    .sort((x,y)=>x.timestamp-y.timestamp);
+  el('historySection').hidden=history.length<2;
+  if(history.length>1) plot('history',history.map(r=>{
+    const v=getRow(r);
+    return {title:sha(r.base)+' → '+sha(r.candidate),meta:longDate(r.timestamp),a:metric(v.a.summary,key),b:metric(v.b.summary,key)};
+  }),key);
+}
+function list(index){
+  options('report',reports.map((r,i)=>[i,r.project+' · '+sha(r.base)+' → '+sha(r.candidate)+' · '+longDate(r.timestamp)]));
+  el('report').value=String(index);
+  loadReport();
+}
+// Read the JSON block only. Never load a selected document into the page.
+function readData(source){
+  const block=source.match(/<script type="application\/json" id="scalebench-data">([^<]*)<\/script>/);
+  const r=JSON.parse(block[1]);
+  const check=m=>m && ['completed','failed','unsent','throughput','average','p95','p99']
+    .every(k=>Number.isFinite(m[k]) || (['average','p95','p99'].includes(k) && m[k]===null));
+  const series=s=>check(s.summary) && s.rounds.length>0 && s.rounds.every(check);
+  if(r.format!=='scalebench-1' || typeof r.project!=='string' || !Number.isFinite(r.timestamp) ||
+     ![r.base,r.candidate].every(h=>typeof h==='string' && /^[a-f0-9]{40,64}$/.test(h)) ||
+     !r.stages.every(s=>Number.isInteger(s.rps)&&Number.isInteger(s.seconds)) ||
+     !r.rows.some(x=>x.stage===0 && x.service==='') ||
+     !r.rows.every(x=>typeof x.service==='string' && Number.isInteger(x.stage) && x.stage>=0 && x.stage<=r.stages.length &&
+       series(x.a) && series(x.b) && x.a.rounds.length===x.b.rounds.length)) throw Error();
+  return r;
+}
+el('add').onclick=()=>el('files').click();
+el('files').onchange=async e=>{
+  let skipped=0, selected=Number(el('report').value);
+  for(const file of e.target.files){
+    try{
+      const data=readData(await file.text());
+      const existing=reports.findIndex(r=>r.base===data.base && r.candidate===data.candidate && r.project===data.project && r.timestamp===data.timestamp);
+      selected=existing>=0 ? existing : reports.push(data)-1;
+    } catch { skipped++; }
+  }
+  e.target.value='';
+  el('message').textContent=skipped?'Не удалось прочитать отчётов ScaleBench — '+skipped:'';
+  list(selected);
+};
+options('metric',Object.entries(fields).map(([k,[label]])=>[k,label]));
+el('report').onchange=loadReport;
+for(const id of ['scope','stage','metric']) el(id).onchange=render;
+list(0);
+</script>
+</body>
+</html>

@@ -35,7 +35,8 @@ std::vector<ScheduledRequest> schedule(const Traffic& traffic) {
     auto picker = make_strategy(Strategy::WeightedRoundRobin, 42, traffic.weights);
     const std::vector<unsigned> idle(traffic.endpoints.size());
     seconds start{0};
-    for (auto stage : traffic.stages) {
+    for (std::size_t index = 0; index < traffic.stages.size(); ++index) {
+        const auto stage = traffic.stages[index];
         const auto end = start + seconds(stage.seconds);
         std::vector<std::size_t> paths(stage.rps);
         for (; start < end; start += seconds(1)) {
@@ -45,7 +46,7 @@ std::vector<ScheduledRequest> schedule(const Traffic& traffic) {
             }
             for (int i = 0; i < stage.rps; ++i) {
                 auto offset = start + nanoseconds(i * 1000000000LL / stage.rps);
-                plan.push_back({offset, end, paths[i]});
+                plan.push_back({offset, end, paths[i], index});
             }
         }
     }

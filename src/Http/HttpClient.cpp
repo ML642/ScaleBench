@@ -117,10 +117,11 @@ void HttpClient::wait_ready(std::size_t replica, const Endpoint& endpoint, const
     }
 }
 
-void HttpClient::send(std::size_t replica, std::size_t endpoint) {
+void HttpClient::send(std::size_t replica, const ScheduledRequest& scheduled) {
+    const auto endpoint = scheduled.endpoint;
     auto* handle = available_.back();
     configure(handle, replica, traffic_.endpoints.at(endpoint), headers_.at(endpoint).get());
-    context(handle) = {replica, endpoint};
+    context(handle) = {replica, endpoint, scheduled.stage};
     checked(curl_multi_add_handle(multi_.get(), available_.back()));
     available_.pop_back();
 }
@@ -139,10 +140,10 @@ std::optional<HttpResult> HttpClient::next_result() {
     bool success = message->data.result == CURLE_OK && status(handle) / 100 == 2;
     curl_off_t us = 0;
     curl_easy_getinfo(handle, CURLINFO_TOTAL_TIME_T, &us);
-    const auto [replica, endpoint] = context(handle);
+    const auto [replica, endpoint, stage] = context(handle);
     checked(curl_multi_remove_handle(multi_.get(), handle));
     available_.push_back(handle);
-    return HttpResult{us / 1000.0, success, replica, endpoint};
+    return HttpResult{us / 1000.0, success, replica, endpoint, stage};
 }
 
 void HttpClient::poll(std::chrono::milliseconds timeout) {

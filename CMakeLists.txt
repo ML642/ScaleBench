@@ -34,6 +34,12 @@ target_link_libraries(scalebench PRIVATE scenario)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(CURL 7.66 QUIET)
     if(CURL_FOUND)
+        # Embed the offline page so the executable also works outside the checkout.
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/Metrics/Comparison.html)
+        file(READ src/Metrics/Comparison.html comparison_html)
+        file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ComparisonPage.hpp"
+             CONTENT "constexpr char comparison_page[] = R\"page(${comparison_html})page\";\n")
+        target_include_directories(scalebench PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
         target_sources(scalebench PRIVATE
             src/Benchmark/BenchmarkRunner.cpp
             src/Benchmark/Compare.cpp
@@ -45,6 +51,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             src/System/Command.cpp
             src/Http/HttpClient.cpp
             src/Metrics/BenchmarkReport.cpp
+            src/Metrics/ComparisonReport.cpp
         )
         target_compile_definitions(scalebench PRIVATE SCALEBENCH_HTTP)
         target_compile_options(scalebench PRIVATE -Wall -Wextra -Wpedantic)

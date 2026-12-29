@@ -10,6 +10,7 @@ ScaleBench is a C++20 command-line tool for testing HTTP services on your machin
 | How do several APIs handle a shared request rate? | [Multiple services](docs/scenarios.md#multiple-services) |
 | Can my image serve 100 requests per second? | [`run`](docs/cli.md#run) |
 | Did the last commit slow down this endpoint? | [`compare`](docs/cli.md#compare) |
+| How did latency change across services and Git versions? | [Compose comparison and charts](docs/cli.md#compare-compose-stacks) |
 | Which routing strategy works best for this workload? | [`optimize`](docs/strategies.md) |
 | How do queues affect latency? | [`simulate`](docs/event-queue.md) |
 
@@ -96,6 +97,18 @@ Suppose your API lives in `../my-api`, builds with a root Dockerfile and serves 
 ```
 
 ScaleBench builds both committed snapshots without switching branches. A positive latency delta means the second version took longer. [Try a self-contained example](docs/cli.md#try-compare-without-an-api-repository) if you don't have an API handy.
+
+## Compare Compose stacks and chart the results
+
+If both revisions of your application include a Compose file, supply its repository-relative path. Keep the [traffic scenario](examples/compose.json) on disk so both versions receive the same requests. Match the service names and endpoints to your application.
+
+```sh
+./build/bench/scalebench compare HEAD~1 HEAD --repo ../my-app \
+  --compose compose.yaml --config traffic.json --rounds 3 \
+  --project my-app --report build/my-app.html
+```
+
+Open the HTML file locally to compare latency, throughput, failures and unsent requests by service, load stage and round. Add other saved reports in the browser to see more versions. For a fixed database and frontend with only the API built from Git, use [`--service api`](docs/cli.md#compare-compose-stacks).
 
 ## Compare two routing strategies
 

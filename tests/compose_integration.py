@@ -1,5 +1,6 @@
 """Run from the checkout with python3 tests/compose_integration.py ./build/bench/scalebench."""
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -26,19 +27,123 @@ class ComposeTest(unittest.TestCase):
         self.config.write_text(json.dumps({"services": [self.target], "duration": 2}))
         return [BENCH, "run", "--config", self.config, "--compose", self.stack]
 
-    def assert_clean(self, output):
-        match = re.search(r"^Compose project (scalebench-[0-9]+-[0-9]+)$", output, re.M)
-        self.assertIsNotNone(match, output)
-        label = "label=com.docker.compose.project=" + match[1]
-        for args in (["ps", "-aq"], ["network", "ls", "-q"]):
-            ids = subprocess.check_output(["docker", *args, "--filter", label], text=True)
-            self.assertEqual(ids.strip(), "", output)
+    def assert_clean(self, output, count=1):
+        projects = re.findall(r"^Compose project (scalebench-[0-9]+-[0-9]+)$", output, re.M)
+        self.assertEqual(len(projects), count, output)
+        self.assertEqual(len(set(projects)), count)
+        for project in projects:
+            label = "label=com.docker.compose.project=" + project
+            for args in (["ps", "-aq"], ["network", "ls", "-q"], ["volume", "ls", "-q"]):
+                ids = subprocess.check_output(["docker", *args, "--filter", label], text=True)
+                self.assertEqual(ids.strip(), "", output)
+            images = subprocess.check_output(["docker", "image", "ls", "-q", "--filter",
+                                              "reference=" + project + "-*"], text=True)
+            self.assertEqual(images.strip(), "", output)
 
     def check_run(self, command, status):
         result = subprocess.run(command, capture_output=True, text=True, timeout=120)
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, status, output)
         return output
+
+    def comparison(self):
+        repo = self.stack.parent / "dirty checkout"
+        repo.mkdir()
+
+        def git(*args):
+            subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True)
+
+        git("init", "-q")
+        git("config", "user.name", "ScaleBench CI")
+        git("config", "user.email", "test@example.invalid")
+        (repo / "public").mkdir()
+        (repo / "public/ready").write_text("ok")
+        (repo / "public/original").write_text("only on baseline")
+        (repo / "Dockerfile").write_text("FROM nginx:alpine\nCOPY public/ /usr/share/nginx/html/\n")
+        (repo / "stack").mkdir()
+        (repo / "stack/compose.yaml").write_text(json.dumps({
+            "services": {
+                "web": {"build": "..", "image": "scalebench-compare-test:unused",
+                        "ports": ["8080:80"], "depends_on": ["cache"]},
+                "static": {"image": "nginx:alpine", "expose": ["80"]},
+                "cache": {"image": "redis:7-alpine", "volumes": ["state:/data"]},
+            },
+            "volumes": {"state": {"name": "scalebench-test-fixed-" + str(os.getpid())}}
+        }))
+        git("add", ".")
+        git("commit", "-qm", "base")
+        git("mv", "public/original", "public/changed")
+        git("commit", "-qm", "candidate")
+        (repo / "stack/compose.yaml").write_text("invalid working copy")
+        (repo / "Dockerfile").write_text("invalid working copy")
+        self.target.update(readiness_path="/ready", endpoints=[{"path": "/original"}])
+        self.config.write_text(json.dumps({
+            "services": [self.target, {"name": "static", "endpoints": [{"path": "/"}]}],
+            "stages": [{"rps": 4, "duration": 1}, {"rps": 6, "duration": 1}]
+        }))
+        return [BENCH, "compare", "HEAD~1", "HEAD", "--repo", repo, "--config", self.config]
+
+    def test_compare_committed_stacks(self):
+        command = self.comparison()
+        report = self.stack.parent / "reports" / "compare.html"
+        name = "Example </script> project"
+        output = self.check_run(command + ["--compose", "stack/compose.yaml",
+                                           "--report", report, "--project", name], 1)
+        self.assert_clean(output, 2)
+        self.assertIn("Service web | comparison", output)
+        self.assertIn("Service static | comparison", output)
+        self.assertIn("Stage 2 | web | 6 RPS combined", output)
+        self.assertRegex(output, r"(?m)^Completed\s+10\s+10\s+\+0")
+        self.assertRegex(output, r"(?m)^Failed\s+0\s+5\s+\+5")
+        self.assertRegex(output, r"(?m)^Failed\s+0\s+3\s+\+3")
+        self.assertEqual((command[5] / "Dockerfile").read_text(), "invalid working copy")
+        html = report.read_text(encoding="utf-8")
+        self.assertNotIn(name, html)
+        self.assertNotIn("/original", html)
+        data = self.report_data(report)
+        self.assertEqual(data["project"], name)
+        self.assertEqual(len(data["rows"]), 9)
+        self.assertEqual(data["rows"][0]["a"]["summary"]["completed"], 10)
+        self.assertEqual(data["rows"][0]["b"]["summary"]["failed"], 5)
+        stage = next(x for x in data["rows"] if x["stage"] == 2 and x["service"] == "web")
+        self.assertEqual(stage["b"]["summary"]["failed"], 3)
+        self.assertEqual(stage["a"]["summary"]["failed"], 0)
+
+    def report_data(self, path):
+        source = path.read_text(encoding="utf-8")
+        data = json.loads(re.search(r'<script type="application/json" id="scalebench-data">([^<]+)</script>', source)[1])
+        self.assertEqual(data["format"], "scalebench-1")
+        self.assertNotEqual(data["base"], data["candidate"])
+        return data
+
+    def test_compare_images_with_report(self):
+        command = self.comparison()[:-2]
+        report = self.stack.parent / "image.html"
+        output = self.check_run(command + ["--stages", "2:1,4:1", "--report", report], 0)
+        self.assertIn("HTML report:", output)
+        data = self.report_data(report)
+        self.assertEqual([x["b"]["summary"]["completed"] for x in data["rows"]], [6, 2, 4])
+        self.assertEqual(data["project"], "dirty checkout")
+
+    def test_compare_fixed_stack_alternates_rounds(self):
+        command = self.comparison()
+        self.stack.write_text(json.dumps({"services": {
+            "web": {"image": "nginx:alpine", "expose": ["80"], "depends_on": ["static"]},
+            "static": {"image": "nginx:alpine", "expose": ["80"]},
+        }}))
+        report = self.stack.parent / "report.html"
+        output = self.check_run(command + ["--compose", self.stack, "--service", "web", "--rounds", "2",
+                                           "--report", report], 1)
+        self.assert_clean(output, 4)
+        self.assertEqual(re.findall(r"^Round .*?\| (Baseline|Candidate)", output, re.M),
+                         ["Baseline", "Candidate", "Candidate", "Baseline"])
+        self.assertRegex(output, r"(?m)^Failed\s+0\s+10\s+\+10")
+        self.assertRegex(output, r"(?m)^Completed\s+20\s+20\s+\+0")
+        overall = self.report_data(report)["rows"][0]
+        for column in ["a", "b"]:
+            samples = overall[column]["rounds"]
+            self.assertEqual(len(samples), 2)
+            self.assertAlmostEqual(overall[column]["summary"]["p95"], sum(x["p95"] for x in samples) / 2)
 
     def test_stack_and_weighted_requests(self):
         output = self.check_run([BENCH, "run", "--compose", "examples/compose.yaml",

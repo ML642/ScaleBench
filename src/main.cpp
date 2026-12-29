@@ -24,6 +24,10 @@ int main(int argc, char** argv) {
         std::cout << "scalebench run (--image IMAGE | --config FILE) [options]\n"
                      "scalebench run --compose FILE --config FILE (services by Compose name, optional internal port)\n"
                      "scalebench compare BASE CANDIDATE [--repo DIR] [options]\n"
+                     "scalebench compare BASE CANDIDATE [--repo DIR] --compose FILE --config FILE [--rounds 1..9]\n"
+                     "  Compose path is relative to each Git snapshot. Add --service NAME to build only that\n"
+                     "  service from Git with a fixed Compose file on disk.\n"
+                     "  compare: --report FILE.html [--project NAME] saves an interactive offline chart.\n"
                      "scalebench optimize (--image IMAGE | --config FILE) [--replicas 3] [--rounds 3] [options]\n"
                      "  --strategies rr,least,p2c,random,shuffle,ewma,wrr,wleast\n"
                      "  --weights 3,2,1 (one per replica, required for wrr and wleast)\n"
@@ -55,7 +59,7 @@ int main(int argc, char** argv) {
             bool success = scalebench::compare(options, interrupted);
             return interrupted ? 130 : (success ? 0 : 1);
         }
-        auto result = scalebench::run_benchmark(options, interrupted);
+        auto result = scalebench::run_benchmark(options, interrupted).result;
         if (interrupted) return 130;
         result.print();
         return result.success() ? 0 : 1;

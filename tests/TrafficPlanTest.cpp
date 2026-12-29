@@ -31,6 +31,8 @@ TEST(TrafficPlan, RepeatsTheSameWeightedMixAcrossStagesAndTrials) {
     EXPECT_EQ(a[9].offset, 900ms);
     EXPECT_EQ(a[9].deadline, 1s);
     EXPECT_EQ(a[10].offset, 3s);
+    EXPECT_EQ(a[9].stage, 0u);
+    EXPECT_EQ(a[10].stage, 2u);
     EXPECT_EQ(a.back().offset, 3950ms);
     EXPECT_EQ(a.back().deadline, 4s);
     EXPECT_EQ(std::ranges::count(a, 0u, &ScheduledRequest::endpoint), 21);

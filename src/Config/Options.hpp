@@ -27,6 +27,9 @@ namespace scalebench {
         Mode mode = Mode::Run;
         std::string image;
         std::string compose_file;
+        std::string compose_service;
+        std::string report;
+        std::string project;
         std::string repo = ".";
         std::string baseline;
         std::string candidate;

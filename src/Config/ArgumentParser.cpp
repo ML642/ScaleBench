@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <filesystem>
 #include <stdexcept>
 #include <string_view>
 
@@ -69,6 +70,7 @@ Options parse_arguments(int argc, char** argv) {
         if (argc < 4 || !*argv[2] || !*argv[3] || *argv[2] == '-' || *argv[3] == '-')
             throw std::invalid_argument("Expected compare BASE CANDIDATE");
         opts.mode = Mode::Compare;
+        opts.rounds = 1;
         opts.baseline = argv[2];
         opts.candidate = argv[3];
         first_flag = 4;
@@ -83,6 +85,7 @@ Options parse_arguments(int argc, char** argv) {
     Stage constant{10, 5};
     bool fixed_rate = false;
     bool traffic_flags = false;
+    bool rounds_set = false;
     std::string config;
     std::string image;
     for (int i = first_flag; i < argc; i += 2) {
@@ -93,9 +96,22 @@ Options parse_arguments(int argc, char** argv) {
             continue;
         }
         if (flag == "--compose") {
-            if (opts.mode != Mode::Run || !opts.compose_file.empty() || value.empty() || value.starts_with('-'))
-                throw std::invalid_argument("Expected one --compose FILE with run");
+            if (opts.mode == Mode::Optimize || !opts.compose_file.empty() || value.empty() || value.starts_with('-'))
+                throw std::invalid_argument("Expected one --compose FILE with run or compare");
             opts.compose_file = value;
+            continue;
+        }
+        if (flag == "--service" && opts.mode == Mode::Compare) {
+            if (!opts.compose_service.empty() || value.empty() || value.starts_with('-'))
+                throw std::invalid_argument("Expected one --service NAME");
+            opts.compose_service = value;
+            continue;
+        }
+        if ((flag == "--report" || flag == "--project") && opts.mode == Mode::Compare) {
+            auto& field = flag == "--report" ? opts.report : opts.project;
+            if (!field.empty() || value.empty() || value.starts_with('-'))
+                throw std::invalid_argument("Expected one value for " + std::string(flag));
+            field = value;
             continue;
         }
         if (flag == "--port" || flag == "--endpoint" || flag == "--endpoint-weights" ||
@@ -112,7 +128,11 @@ Options parse_arguments(int argc, char** argv) {
             split_list(value, [&](auto weight) { opts.weights.push_back(number(weight, 1000)); });
         } else if (flag == "--strategies" && opts.mode == Mode::Optimize) {
             split_list(value, [&](auto name) { opts.strategies.emplace_back(name); });
-        } else if (flag == "--rounds" && opts.mode == Mode::Optimize) opts.rounds = number(value, 9);
+        } else if (flag == "--rounds" && (opts.mode == Mode::Optimize || opts.mode == Mode::Compare)) {
+            if (rounds_set) throw std::invalid_argument("Expected one --rounds value");
+            opts.rounds = number(value, 9);
+            rounds_set = true;
+        }
         else if (flag == "--port") opts.port = number(value, 65535);
         else if (flag == "--endpoint") {
             if (!value.starts_with('/') || value.find_first_of(" \t\r\n#") != value.npos)
@@ -141,6 +161,19 @@ Options parse_arguments(int argc, char** argv) {
     }
     if (!opts.compose_file.empty() && (config.empty() || !image.empty()))
         throw std::invalid_argument("Use --compose FILE with --config FILE and omit --image");
+    if (opts.mode == Mode::Compare) {
+        if (!opts.project.empty() && opts.report.empty())
+            throw std::invalid_argument("Use --project NAME with --report FILE");
+        if (!opts.report.empty() && (opts.report == config || opts.report == opts.compose_file))
+            throw std::invalid_argument("Choose a separate output file for --report");
+        if (opts.compose_file.empty() && (!opts.compose_service.empty() || rounds_set))
+            throw std::invalid_argument("compare requires --compose for --service or --rounds");
+        if (!opts.compose_file.empty() && opts.compose_service.empty()) {
+            const std::filesystem::path path(opts.compose_file);
+            if (path.is_absolute() || std::ranges::find(path, "..") != path.end())
+                throw std::invalid_argument("Use a repository-relative Compose path or --service NAME for a fixed stack");
+        }
+    }
     if (!config.empty()) {
         if (traffic_flags)
             throw std::invalid_argument("--config replaces --port, --endpoint, --endpoint-weights, --rps, --duration and --stages");

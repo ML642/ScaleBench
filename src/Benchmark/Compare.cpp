@@ -1,11 +1,15 @@
 #include "Compare.hpp"
 #include "BenchmarkRunner.hpp"
+#include "Docker/Compose.hpp"
 #include "Docker/Image.hpp"
 #include "Git/Repository.hpp"
+#include "Metrics/ComparisonReport.hpp"
 
+#include <algorithm>
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
 namespace scalebench {
 namespace {
@@ -15,19 +19,119 @@ void print_comparison(const std::string& base, const BenchmarkResult& a,
     std::cout << std::fixed << std::setprecision(2)
               << std::left << std::setw(16) << "Metric" << std::right
               << std::setw(14) << base.substr(0, 12) << std::setw(14) << candidate.substr(0, 12)
-              << std::setw(14) << "Delta" << '\n';
-    auto row = [](const char* label, auto before, auto after) {
+              << std::setw(14) << "Delta" << std::setw(12) << "Change" << '\n';
+    auto row = [&](const char* label, auto before, auto after, bool latency = false) {
+        const bool valid = !latency || (a.completed && b.completed);
         std::cout << std::left << std::setw(16) << label << std::right
-                  << std::setw(14) << before << std::setw(14) << after
-                  << std::showpos << std::setw(14) << after - before << std::noshowpos << '\n';
+                  << std::setw(14);
+        if (latency && !a.completed) std::cout << "n/a";
+        else std::cout << before;
+        std::cout << std::setw(14);
+        if (latency && !b.completed) std::cout << "n/a";
+        else std::cout << after;
+        std::cout << std::showpos << std::setw(14);
+        if (valid) std::cout << after - before;
+        else std::cout << "n/a";
+        if (valid && before) std::cout << std::setw(11) << 100.0 * (after - before) / before << '%';
+        else std::cout << std::setw(12) << "n/a";
+        std::cout << std::noshowpos << '\n';
     };
     row("Completed", a.completed, b.completed);
     row("Failed", a.failed, b.failed);
     row("Unsent", a.unsent, b.unsent);
     row("Throughput RPS", a.throughput, b.throughput);
-    row("Average ms", a.average, b.average);
-    row("P95 ms", a.p95, b.p95);
-    row("P99 ms", a.p99, b.p99);
+    row("Average ms", a.average, b.average, true);
+    row("P95 ms", a.p95, b.p95, true);
+    row("P99 ms", a.p99, b.p99, true);
+}
+
+Trial run_revision(const Repository& repo, const std::string& commit, const Options& options,
+                   const volatile std::sig_atomic_t& interrupted) {
+    Snapshot snapshot;
+    snapshot.extract(*repo.archive(commit));
+    if (interrupted) return {};
+    const bool fixed = !options.compose_service.empty();
+    if (fixed) snapshot.file("Dockerfile");
+    ComposeProject project(fixed ? options.compose_file : snapshot.file(options.compose_file));
+    auto targets = project.start(options.services, interrupted, {snapshot.root(), options.compose_service});
+    if (interrupted) return {};
+    auto strategy = make_strategy(Strategy::RoundRobin);
+    std::cout << "Combined load | " << options.traffic.describe() << std::endl;
+    auto trial = run_trial(targets, options, *strategy, interrupted);
+    project.stop();
+    return trial;
+}
+
+ComparisonSeries summarize(const std::vector<Trial>& trials, auto select) {
+    ComparisonSeries series;
+    auto& total = series.summary;
+    for (const auto& trial : trials) {
+        const auto& r = series.rounds.emplace_back(select(trial));
+        total.completed += r.completed;
+        total.failed += r.failed;
+        total.unsent += r.unsent;
+    }
+    auto median = [&](double BenchmarkResult::*field) {
+        std::vector<double> samples;
+        for (const auto& r : series.rounds) {
+            if (r.completed || field == &BenchmarkResult::throughput) samples.push_back(r.*field);
+        }
+        if (samples.empty()) return 0.0;
+        std::sort(samples.begin(), samples.end());
+        return (samples[(samples.size() - 1) / 2] + samples[samples.size() / 2]) / 2;
+    };
+    total.throughput = median(&BenchmarkResult::throughput);
+    total.average = median(&BenchmarkResult::average);
+    total.p95 = median(&BenchmarkResult::p95);
+    total.p99 = median(&BenchmarkResult::p99);
+    return series;
+}
+
+void report_results(const Options& options, const std::string& base, const std::string& candidate,
+                    const std::vector<Trial>& before, const std::vector<Trial>& after) {
+    std::vector<ComparisonRow> rows;
+    auto add = [&](const std::string& service, int stage, auto select) {
+        rows.push_back({service, stage, summarize(before, select), summarize(after, select)});
+        const auto& row = rows.back();
+        print_comparison(base, row.baseline.summary, candidate, row.candidate.summary);
+    };
+    if (!options.compose_file.empty())
+        std::cout << "\nCompose comparison | Candidate - Baseline | " << options.rounds
+                  << " round(s) | summed counts, median rates and latencies\n\nOverall\n";
+    for (std::size_t column = 0; column <= options.services.size(); ++column) {
+        const std::string service = column ? options.services[column - 1].name : "";
+        if (column) std::cout << "\nService " << service << " | comparison\n";
+        add(service, 0, [column](const Trial& t) { return column ? t.services.at(column - 1) : t.result; });
+        for (std::size_t stage = 0; stage < before.front().stages.size(); ++stage) {
+            const auto load = options.traffic.stages[stage];
+            if (!load.rps) continue;
+            std::cout << "\nStage " << stage + 1 << " | " << (column ? service : "Overall")
+                      << " | " << load.rps << " RPS combined for " << load.seconds << " s\n";
+            add(service, static_cast<int>(stage + 1), [=](const Trial& t) { return t.stages.at(stage).at(column); });
+        }
+    }
+    if (!options.report.empty()) write_comparison_report(options, base, candidate, rows);
+}
+
+bool compare_projects(const Repository& repo, const std::string& base, const std::string& candidate,
+                      const Options& options, const volatile std::sig_atomic_t& interrupted) {
+    std::vector<Trial> before, after;
+    bool success = true;
+    for (int round = 0; round < options.rounds; ++round) {
+        for (int slot = 0; slot < 2; ++slot) {
+            if (interrupted) return false;
+            const bool first = (round + slot) % 2 == 0;
+            const auto& commit = first ? base : candidate;
+            std::cout << "\nRound " << round + 1 << '/' << options.rounds
+                      << (first ? " | Baseline " : " | Candidate ") << commit.substr(0, 12) << std::endl;
+            auto trial = run_revision(repo, commit, options, interrupted);
+            if (interrupted) return false;
+            success = success && trial.result.success();
+            (first ? before : after).push_back(std::move(trial));
+        }
+    }
+    report_results(options, base, candidate, before, after);
+    return success;
 }
 }
 
@@ -41,6 +145,9 @@ bool compare(const Options& options, const volatile std::sig_atomic_t& interrupt
 
     std::cout << "Baseline  " << options.baseline << " " << base.substr(0, 12)
               << "\nCandidate " << options.candidate << " " << candidate.substr(0, 12) << std::endl;
+    if (!options.compose_file.empty())
+        return compare_projects(repo, base, candidate, options, interrupted);
+
     Image first(*repo.archive(base));
     if (interrupted) return false;
     Image second(*repo.archive(candidate));
@@ -56,8 +163,8 @@ bool compare(const Options& options, const volatile std::sig_atomic_t& interrupt
     auto b = run_benchmark(run, interrupted);
     if (interrupted) return false;
 
-    print_comparison(base, a, candidate, b);
-    return a.success() && b.success();
+    report_results(options, base, candidate, {a}, {b});
+    return a.result.success() && b.result.success();
 }
 
 }

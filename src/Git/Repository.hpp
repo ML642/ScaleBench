@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdio>
+#include <filesystem>
 #include <memory>
 #include <string>
 
@@ -20,6 +21,23 @@ public:
 
 private:
     std::string path_;
+};
+
+// Own a private directory for one run. Relative Compose paths and build
+// contexts resolve against the archived tree, without modifying a checkout.
+class Snapshot {
+public:
+    Snapshot();
+    Snapshot(const Snapshot&) = delete;
+    Snapshot& operator=(const Snapshot&) = delete;
+    ~Snapshot();
+
+    void extract(std::FILE& archive);
+    std::string file(const std::string& relative) const;
+    const std::string& root() const { return root_; }
+
+private:
+    std::string root_;
 };
 
 }

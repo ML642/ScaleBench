@@ -50,10 +50,27 @@ int target_port(const Json& definition, const ServiceConfig& service) {
     return *ports.begin();
 }
 
-// Supply a second Compose file on stdin. Retain the original build paths,
-// environment and dependencies, replacing only the host port bindings.
-std::string port_override(const Json& definitions, const std::vector<ServiceConfig>& services,
-                          Routes& routes) {
+// A project's managed volumes and networks must never reuse a fixed name from
+// a deployment file. External resources remain under their owner's control.
+void isolate_resources(std::ostringstream& yaml, const Json& config, const std::string& project) {
+    for (const auto* kind : {"volumes", "networks"}) {
+        if (!config.contains(kind)) continue;
+        int index = 0;
+        for (const auto& [key, resource] : config.at(kind).items()) {
+            if (resource.value("external", false)) continue;
+            if (!index) yaml << kind << ":\n";
+            yaml << "  " << Json(key).dump() << ":\n    name: "
+                 << project << "_" << kind << "_" << ++index << "\n";
+        }
+    }
+}
+
+std::string make_override(const Json& config, const std::vector<ServiceConfig>& services,
+                          Routes& routes, const ComposeRevision& revision, const std::string& project) {
+    const auto& definitions = config.at("services");
+    const bool compare = !revision.root.empty();
+    if (!revision.service.empty() && !definitions.contains(revision.service))
+        throw std::invalid_argument("Unknown or inactive --service: " + revision.service);
     for (std::size_t i = 0; i < services.size(); ++i) {
         const auto& service = services[i];
         if (!definitions.contains(service.name))
@@ -68,13 +85,57 @@ std::string port_override(const Json& definitions, const std::vector<ServiceConf
         const auto route = routes.find(name);
         if (definition.value("network_mode", "") == "host")
             throw std::invalid_argument("Host networking is unsupported for " + name);
-        if (route == routes.end() && !definition.contains("ports")) continue;
-        yaml << "  " << Json(name).dump() << ":\n    ports: !override [";
+        const bool replace = name == revision.service;
+        const bool build = compare && (replace || definition.contains("build"));
+        if (!compare && route == routes.end() && !definition.contains("ports")) continue;
+        yaml << "  " << Json(name).dump() << ":\n";
+        if (compare && definition.contains("container_name"))
+            yaml << "    container_name: !reset null\n";
+        if (build) {
+            // Compose assigns a project-local image name. Never overwrite an
+            // application tag, even when the file sets both build and image.
+            yaml << "    image: !reset null\n    pull_policy: build\n";
+            if (replace)
+                yaml << "    build: !override {context: " << Json(revision.root).dump() << "}\n";
+            else if (definition.at("build").contains("tags"))
+                yaml << "    build:\n      tags: !reset []\n";
+        }
+        yaml << "    ports: !override [";
         if (route != routes.end())
             yaml << "{target: " << route->second.port << ", host_ip: '127.0.0.1'}";
         yaml << "]\n";
     }
+    if (compare) isolate_resources(yaml, config, project);
     return yaml.str();
+}
+
+void check_isolation(const Json& config, const std::string& project, const ComposeRevision& revision) {
+    for (const auto* kind : {"volumes", "networks"}) {
+        if (!config.contains(kind)) continue;
+        for (const auto& [key, resource] : config.at(kind).items())
+            if (!resource.value("external", false) &&
+                !resource.value("name", "").starts_with(project + "_"))
+                throw std::runtime_error("Cannot isolate Compose resource " + key);
+    }
+    for (const auto& [name, service] : config.at("services").items()) {
+        if (service.contains("container_name"))
+            throw std::runtime_error("Cannot isolate container " + name);
+        if (name == revision.service &&
+            (!service.contains("build") || service.at("build").value("context", "") != revision.root))
+            throw std::runtime_error("Cannot select Git build context for " + name);
+        if (service.contains("build") &&
+            (service.contains("image") || !service.at("build").value("tags", Json::array()).empty()))
+            throw std::runtime_error("Cannot isolate image tags for " + name);
+    }
+}
+
+auto override_input(const std::string& yaml) {
+    auto close = [](FILE* file) { std::fclose(file); };
+    std::unique_ptr<FILE, decltype(close)> input(std::tmpfile(), close);
+    if (!input || std::fwrite(yaml.data(), 1, yaml.size(), input.get()) != yaml.size() ||
+        std::fseek(input.get(), 0, SEEK_SET) != 0)
+        throw std::runtime_error("Cannot prepare Compose override");
+    return input;
 }
 
 // Fail before up if the plugin merged old port mappings instead of replacing them.
@@ -139,26 +200,25 @@ std::vector<std::string> ComposeProject::command(std::initializer_list<std::stri
 }
 
 std::vector<HttpTarget> ComposeProject::start(const std::vector<ServiceConfig>& services,
-                                              const volatile std::sig_atomic_t& interrupted) {
+                                              const volatile std::sig_atomic_t& interrupted,
+                                              const ComposeRevision& revision) {
     Routes routes;
     try {
         const auto config = Json::parse(command_text(command({"config", "--format", "json"})));
-        const auto yaml = port_override(config.at("services"), services, routes);
-        auto close = [](FILE* file) { std::fclose(file); };
-        std::unique_ptr<FILE, decltype(close)> input(std::tmpfile(), close);
-        if (!input || std::fwrite(yaml.data(), 1, yaml.size(), input.get()) != yaml.size() ||
-            std::fseek(input.get(), 0, SEEK_SET) != 0)
-            throw std::runtime_error("Cannot prepare Compose port bindings");
-
-        const auto merged = command_text(command({"-f", "-", "config", "--format", "json"}), input.get());
-        check_bindings(Json::parse(merged).at("services"), routes);
-        if (std::fseek(input.get(), 0, SEEK_SET) != 0)
-            throw std::runtime_error("Cannot rewind Compose port bindings");
+        const auto yaml = make_override(config, services, routes, revision, project_);
+        const auto merged = Json::parse(command_text(command({"-f", "-", "config", "--format", "json"}),
+                                                     override_input(yaml).get()));
+        check_bindings(merged.at("services"), routes);
+        auto up = command({"-f", "-", "up", "--detach", "--wait", "--wait-timeout", "60"});
+        if (!revision.root.empty()) {
+            check_isolation(merged, project_, revision);
+            comparison_override_ = yaml;
+            up.push_back("--build");
+        }
         if (interrupted) return {};
         std::cout << "Compose project " << project_ << std::endl;
         started_ = true; // Even a failed up can leave a network and some containers.
-        run_command(command({"-f", "-", "up", "--detach", "--wait", "--wait-timeout", "60"}),
-                    input.get(), nullptr, &interrupted);
+        run_command(std::move(up), override_input(yaml).get(), nullptr, &interrupted);
         if (interrupted) return {};
         return discover(command_text(command({"ps", "--format", "json"})), routes);
     } catch (const Json::exception&) {
@@ -169,7 +229,9 @@ std::vector<HttpTarget> ComposeProject::start(const std::vector<ServiceConfig>& 
 
 void ComposeProject::stop() {
     if (!started_) return;
-    run_command(command({"down"}));
+    if (comparison_override_.empty()) run_command(command({"down"}));
+    else run_command(command({"-f", "-", "down", "--volumes", "--rmi", "local"}),
+                     override_input(comparison_override_).get());
     started_ = false;
 }
 

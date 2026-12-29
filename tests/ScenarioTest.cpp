@@ -6,9 +6,10 @@
 namespace scalebench {
 namespace {
 
-Options scenario(const std::string& json, const std::string& compose = {}) {
+Options scenario(const std::string& json, const std::string& compose = {}, Mode mode = Mode::Run) {
     std::istringstream input(json);
     Options options;
+    options.mode = mode;
     options.compose_file = compose;
     parse_scenario(input, options);
     return options;
@@ -50,7 +51,17 @@ TEST(Scenario, ComposeNeedsNamedTargetsAndNoImageOverrides) {
                  std::invalid_argument);
 }
 
-TEST(Scenario, ComposeFlagsRequireRunAndConfig) {
+TEST(Scenario, CompareRequiresComposeForServiceTargets) {
+    const auto json = R"({"services":[{"name":"web","endpoints":[{"path":"/"}]}]})";
+    auto options = scenario(json, "stack.yaml", Mode::Compare);
+    ASSERT_EQ(options.services.size(), 1u);
+    EXPECT_EQ(options.services.front().name, "web");
+    EXPECT_THROW(scenario(json, "stack.yaml", Mode::Optimize), std::invalid_argument);
+    EXPECT_THROW(scenario(R"({"services":[{"name":"web","image":"nginx","endpoints":[{"path":"/"}]}]})",
+                          "", Mode::Compare), std::invalid_argument);
+}
+
+TEST(Scenario, RejectsInvalidComposeFlags) {
     auto parse = [](std::vector<std::string> arguments) {
         std::vector<char*> argv;
         for (auto& arg : arguments) argv.push_back(arg.data());
@@ -59,6 +70,14 @@ TEST(Scenario, ComposeFlagsRequireRunAndConfig) {
     EXPECT_THROW(parse({"sb", "run", "--compose", "stack.yaml"}), std::invalid_argument);
     EXPECT_THROW(parse({"sb", "optimize", "--compose", "stack.yaml", "--image", "demo"}), std::invalid_argument);
     EXPECT_THROW(parse({"sb", "compare", "a", "b", "--compose", "stack.yaml"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "compare", "a", "b", "--service", "web"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "compare", "a", "b", "--rounds", "2"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "compare", "a", "b", "--compose", "../stack.yaml", "--config", "traffic.json"}),
+                 std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "compare", "a", "b", "--compose", "/stack.yaml", "--config", "traffic.json"}),
+                 std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "run", "--service", "web", "--compose", "stack.yaml", "--config", "traffic.json"}),
+                 std::invalid_argument);
     EXPECT_THROW(parse({"sb", "run", "--compose", "a", "--compose", "b", "--config", "traffic.json"}),
                  std::invalid_argument);
     EXPECT_THROW(parse({"sb", "run", "--image", "demo", "--config", "traffic.json", "--compose", "a"}),

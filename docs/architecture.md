@@ -16,7 +16,9 @@ With [multiple images](scenarios.md#multiple-services), `run` starts one contain
 
 Each endpoint and [HTTP target](../src/Http/Target.hpp) carries a service index. The runner rotates requests across that service's replicas and aggregates timings by service. All services share the same schedule and HTTP pool.
 
-For a single image, `run` gives this loop one target. [Optimize](../src/Benchmark/Optimize.cpp) gives it several and starts a fresh trial for each strategy. [Compare](../src/Benchmark/Compare.cpp) runs the same single-target benchmark twice. [Repository](../src/Git/Repository.cpp) creates temporary Git archives and [Image](../src/Docker/Image.cpp) builds and owns their Docker tags. [Command](../src/System/Command.cpp) starts Git and Docker with argument arrays through POSIX spawn.
+For a single image, `run` gives this loop one target. [Optimize](../src/Benchmark/Optimize.cpp) gives it several and starts a fresh trial for each strategy. [Compare](../src/Benchmark/Compare.cpp) resolves both Git revisions once. [Repository](../src/Git/Repository.cpp) produces Git archives. [Image](../src/Docker/Image.cpp) owns single-image builds. For Compose comparisons a snapshot directory outlives the project, including cleanup. [Command](../src/System/Command.cpp) starts Git, tar and Docker with argument arrays through POSIX spawn.
+
+The client retains the scheduled stage index on each HTTP handle. Comparison trials aggregate completed requests by stage and service. The CLI and the [offline HTML report](../src/Metrics/ComparisonReport.cpp) share the same summary and per-round data. CMake embeds [the page](../src/Metrics/Comparison.html) in the executable.
 
 ## What the simulator shares
 

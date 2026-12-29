@@ -17,6 +17,7 @@ struct HttpResult {
     bool success;
     std::size_t replica;
     std::size_t endpoint;
+    std::size_t stage;
 };
 
 class HttpClient {
@@ -28,7 +29,7 @@ public:
                     const volatile std::sig_atomic_t& interrupted);
     bool available() const { return !available_.empty(); }
     bool busy() const { return available_.size() != handles_.size(); }
-    void send(std::size_t replica, std::size_t endpoint);
+    void send(std::size_t replica, const ScheduledRequest& scheduled);
     void perform();
     std::optional<HttpResult> next_result();
     void poll(std::chrono::milliseconds timeout);
@@ -38,6 +39,7 @@ private:
     struct Target {
         std::size_t replica;
         std::size_t endpoint;
+        std::size_t stage;
     };
     static Target& context(CURL* handle);
     using Headers = std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)>;

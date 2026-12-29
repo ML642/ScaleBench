@@ -42,10 +42,25 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
     BenchmarkReport report(planned);
     std::vector<BenchmarkReport> breakdown;
     std::vector<BenchmarkReport> service_reports;
-    if (routed) {
+    std::vector<std::vector<BenchmarkReport>> stage_reports;
+    if (routed || opts.mode == Mode::Compare) {
         std::vector<int> planned_by_service(opts.services.size());
-        for (const auto& request : plan) ++planned_by_service[traffic.endpoints[request.endpoint].service];
+        std::vector<std::vector<int>> by_stage;
+        if (opts.mode == Mode::Compare && traffic.stages.size() > 1)
+            by_stage.resize(traffic.stages.size(), std::vector<int>(opts.services.size() + 1));
+        for (const auto& request : plan) {
+            const auto service = traffic.endpoints[request.endpoint].service;
+            if (routed) ++planned_by_service[service];
+            if (!by_stage.empty()) {
+                ++by_stage[request.stage][0];
+                if (routed) ++by_stage[request.stage][service + 1];
+            }
+        }
         for (int count : planned_by_service) service_reports.emplace_back(count);
+        for (const auto& stage : by_stage) {
+            auto& reports = stage_reports.emplace_back();
+            for (int count : stage) reports.emplace_back(count);
+        }
     }
     if (routed || traffic.endpoints.size() > 1) {
         std::vector<int> per_path(traffic.endpoints.size());
@@ -62,10 +77,13 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
         client.perform();
         while (auto result = client.next_result()) {
             --active[result->replica];
-            // Fast errors should never make a failing replica look attractive.
+            if (!stage_reports.empty())
+                stage_reports[result->stage][0].record(result->milliseconds, result->success);
             if (routed) {
-                auto& service = service_reports[targets[result->replica].service];
-                service.record(result->milliseconds, result->success);
+                const auto service = targets[result->replica].service;
+                service_reports[service].record(result->milliseconds, result->success);
+                if (!stage_reports.empty())
+                    stage_reports[result->stage][service + 1].record(result->milliseconds, result->success);
             } else if (result->success) strategy.observe(result->replica, result->milliseconds);
             report.record(result->milliseconds, result->success);
             if (!breakdown.empty())
@@ -82,7 +100,7 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
             const auto service = traffic.endpoints[plan[next].endpoint].service;
             const auto replica = routed ? replicas[service][cursor[service]++ % replicas[service].size()]
                                         : strategy.select(active);
-            client.send(replica, plan[next].endpoint);
+            client.send(replica, plan[next]);
             ++active[replica];
             ++counts[replica];
             ++next;
@@ -99,9 +117,16 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
     }
 
     const double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
+    Trial trial{report.finish(elapsed), std::move(counts), overlapping, {}, {}};
     if (!interrupted) {
+        for (std::size_t i = 0; i < stage_reports.size(); ++i) {
+            auto& results = trial.stages.emplace_back();
+            for (auto& service : stage_reports[i])
+                results.push_back(service.finish(traffic.stages[i].seconds));
+        }
         for (std::size_t i = 0; i < service_reports.size(); ++i) {
             auto stats = service_reports[i].finish(elapsed);
+            trial.services.push_back(stats);
             std::cout << "Service " << opts.services[i].name << " | completed " << stats.completed
                       << " | failed " << stats.failed << " | unsent " << stats.unsent
                       << " | " << stats.throughput << " RPS";
@@ -119,17 +144,17 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
             std::cout << '\n';
         }
     }
-    return {report.finish(elapsed), std::move(counts), overlapping};
+    return trial;
 }
 
-BenchmarkResult run_benchmark(const Options& options, const volatile std::sig_atomic_t& interrupted) {
+Trial run_benchmark(const Options& options, const volatile std::sig_atomic_t& interrupted) {
     auto strategy = make_strategy(Strategy::RoundRobin);
     if (!options.compose_file.empty()) {
         ComposeProject project(options.compose_file);
         auto targets = project.start(options.services, interrupted);
         if (interrupted) return {};
         std::cout << "Combined load | " << options.traffic.describe() << std::endl;
-        auto result = run_trial(targets, options, *strategy, interrupted).result;
+        auto result = run_trial(targets, options, *strategy, interrupted);
         project.stop();
         return result;
     }
@@ -144,7 +169,7 @@ BenchmarkResult run_benchmark(const Options& options, const volatile std::sig_at
             std::cout << service.name << " | " << service.image << " | " << targets.back().origin << '\n';
         }
         std::cout << "Combined load | " << options.traffic.describe() << std::endl;
-        auto result = run_trial(targets, options, *strategy, interrupted).result;
+        auto result = run_trial(targets, options, *strategy, interrupted);
         for (auto& container : containers) container.remove();
         return result;
     }
@@ -158,7 +183,7 @@ BenchmarkResult run_benchmark(const Options& options, const volatile std::sig_at
         std::cout << url << " | " << endpoints.size() << " endpoints";
     std::cout << " | " << options.traffic.describe() << std::endl;
 
-    auto result = run_trial({{url}}, options, *strategy, interrupted).result;
+    auto result = run_trial({{url}}, options, *strategy, interrupted);
     container.remove();
     return result;
 }

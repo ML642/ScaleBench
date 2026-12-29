@@ -35,6 +35,7 @@ struct ScheduledRequest {
     std::chrono::nanoseconds offset;
     std::chrono::seconds deadline;
     std::size_t endpoint;
+    std::size_t stage;
 };
 
 std::vector<ScheduledRequest> schedule(const Traffic& traffic);

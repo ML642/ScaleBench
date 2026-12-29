@@ -42,7 +42,7 @@ For a service on port 8080 with its own readiness probe, you can also include wr
 
 When running an image directly, ScaleBench uses its default startup command. Docker pulls the image if it is missing. Each container gets a limit of 1 CPU, 256 MiB of memory and 128 processes. Docker publishes its HTTP port on a free port on `127.0.0.1`. The app inside the container should listen on `0.0.0.0`.
 
-For a [Docker Compose stack](scenarios.md#docker-compose), let Compose manage resources and dependencies. Use a JSON scenario with a `services` array and omit `--image`. This mode is available only with `run`.
+For a [Docker Compose stack](scenarios.md#docker-compose), let Compose manage resources and dependencies. Use a JSON scenario with a `services` array and omit `--image`. You can reuse the same scenario for [Git comparisons](#compare-compose-stacks).
 
 ```sh
 "$bench" run --compose examples/compose.yaml --config examples/compose.json
@@ -112,9 +112,42 @@ A quick HTTP 500 can lower the average. Check failures and unsent requests befor
 
 The first revision is the baseline. The second is the candidate. `--repo` defaults to the current directory. Use the root of a local Git checkout. Branches, tags and commit IDs must resolve locally to two different commits.
 
-ScaleBench resolves the revisions once, feeds a Git archive of each to Docker and builds both images before measuring. It runs the baseline first and the candidate second, once each. The checkout stays on its current branch. Uncommitted files, Git metadata and submodule contents are absent from the archives. Both versions need a root Dockerfile and an endpoint that works with the same port and path. Only build revisions you trust.
+Without Compose, ScaleBench resolves the revisions once, feeds a Git archive of each to Docker and builds both images before measuring. It runs the baseline first and the candidate second, once each. The checkout stays on its current branch. Uncommitted files, Git metadata and submodule contents are absent from the archives. Both versions need a root Dockerfile and an endpoint that works with the same port and path. Only build revisions you trust.
 
 **Delta = candidate − baseline.** If P95 goes from 40 ms to 55 ms, the table shows +15 ms. A positive throughput delta means more transfers finished per second. Repeat a comparison before attributing a small change to code. Background tasks, caches and CPU contention can affect the measurements.
+
+### Compare Compose stacks
+
+Use a local Git repository, `tar`, Docker Engine and Docker Compose with support for `--wait`, `!reset` and `!override`. Pick one of two ways to supply the stack.
+
+**Version the entire stack.** Use a path relative to the repository root. ScaleBench unpacks each Git archive into a private directory. Compose reads that revision's file and builds its services. Point `build` at the code you want to measure. A service specified only by an image tag continues to use that image.
+
+```sh
+"$bench" compare v1 v2 --repo ../my-app --compose infra/compose.yaml \
+  --config traffic.json --rounds 3 --project my-app --report build/v1-v2.html
+```
+
+**Keep the stack fixed and replace one service.** Add `--service api` to read a Compose file from disk and build the named service from the root Dockerfile of each commit. Its image and build settings are replaced. Its environment, command, mounts, networks and dependencies come from the supplied file. Other services retain their own source definitions. A gateway can receive the traffic even when the changed service has no HTTP endpoint.
+
+```sh
+"$bench" compare HEAD~1 HEAD --repo ../my-api --compose ./test-stack.yaml \
+  --service api --config traffic.json --project my-api --report build/api.html
+```
+
+Both modes read `--config` once from the caller's filesystem. Use the [Compose scenario format](scenarios.md#docker-compose) with identical service names across both stacks. Use `--rounds 1` through `--rounds 9` for Compose comparisons. The default is one pair. Successive rounds alternate the starting revision. Each run gets a new Compose project, temporary build tags, loopback ports and project-specific names for managed networks and volumes. ScaleBench waits for readiness, runs the same traffic plan, then removes the project's containers, managed volumes, networks and local build images before continuing.
+
+Use disposable data. External resources, bind mounts, inherited environment variables and mutable image tags can still affect both versions. Pin dependencies and initialize a known dataset. Keep production credentials and data out of the stack. A bind mount over a service's code can hide the Git build.
+
+### Interactive comparison reports
+
+Add `--report FILE.html` to either form of `compare`. The output is a standalone HTML file with Russian controls. `--project NAME` sets its display name and defaults to the repository folder name. Choose a separate filename for each comparison. The report contains commit IDs, project and service names, timing settings and metrics. It omits HTTP paths, bodies, headers and the resolved Compose environment.
+
+- Switch between all services and one service. Select a metric or a card to chart P95, P99, average latency, throughput, completion counts, errors, unsent requests or the percentage of planned requests that succeeded.
+- For staged traffic, select a load level to inspect each round. Each transfer stays with its scheduled stage, including responses that finish later. Stage RPS uses the scheduled stage duration. The overall rate includes the final drain.
+- Counts are summed across rounds. Rates and latency statistics use the median of the individual rounds. Latencies exclude rounds with no completed requests. The delta is candidate minus baseline. A zero baseline has no relative change.
+- Choose **Добавить отчёты** to open additional ScaleBench reports locally. Select a comparison from the dropdown. The history chart groups reports with the same project name, service and schedule. Verify the datasets and request mix before interpreting differences.
+
+Failed or missed requests still produce a report and exit code 1. A setup failure or interruption prevents the final comparison.
 
 ### Try compare without an API repository
 

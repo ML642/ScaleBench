@@ -13,10 +13,13 @@ struct Trial {
     BenchmarkResult result;
     std::vector<int> requests;
     int overlapping = 0;
+    std::vector<BenchmarkResult> services;
+    // Column 0 is the whole workload, followed by services in scenario order.
+    std::vector<std::vector<BenchmarkResult>> stages;
 };
 
 Trial run_trial(const std::vector<HttpTarget>& targets, const Options& options,
                 ILoadBalancingStrategy& strategy, const volatile std::sig_atomic_t& interrupted);
 
-BenchmarkResult run_benchmark(const Options& options, const volatile std::sig_atomic_t& interrupted);
+Trial run_benchmark(const Options& options, const volatile std::sig_atomic_t& interrupted);
 }
