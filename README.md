@@ -1,8 +1,8 @@
-# ScaleBench
+# ScaleBench — HTTP Load Testing Across Git Versions
 
-**Compare HTTP performance across Git versions of your application.** ScaleBench builds two revisions, starts each Docker Compose stack in turn and runs the same workload once the services are ready. Add `--report` to chart latency, throughput and errors by service and load level in a single offline HTML file.
+ScaleBench is a C++20 CLI that runs the same HTTP workload against two Git revisions of your application. It starts each Docker Compose stack with its dependencies, waits for readiness and cleans up after each run. Use `--report` to compare P95 and P99 latency, throughput, errors and unsent requests by service in an offline HTML report.
 
-[Quick start](#quick-start) · [Test your project](#compare-your-own-project) · [Compare more versions](#compare-three-or-more-versions) · [Other workflows](#other-workflows) · [CLI reference](docs/cli.md)
+[Quick start](#quick-start) · [Test your project](#compare-your-own-project) · [Compare more versions](#compare-three-or-more-versions) · [CLI reference](docs/cli.md) · [Contributing](#contributing) · [CI status](https://github.com/ML642/ScaleBench/actions/workflows/ci.yml)
 
 ![MapaBY comparison by target request rate. At 200 RPS, P95 fell from 417 to 297 ms. At 500 RPS, both versions served fewer than 37% of planned requests.](docs/benchmarks/mapaby.svg)
 
@@ -12,7 +12,7 @@ To explore the sample without building ScaleBench, download the raw HTML file an
 
 ## Quick start
 
-Build the C++20 CLI on **Ubuntu or WSL**. You need a local Docker Engine accessible from that terminal and a Docker Compose plugin that supports `--wait`, `!reset` and `!override`.
+For HTTP tests, build the CLI on **Ubuntu or WSL** with a local Docker Engine accessible from your terminal. Compose comparisons require `--wait`, `!reset` and `!override`. The [project Docker image](Dockerfile) packages the simulator and Nginx log importer only.
 
 ### Build the CLI
 
@@ -140,3 +140,15 @@ A completed comparison with failed or unsent requests still writes its report an
 | Compare routing strategies across replicas | [Load balancing and recommendations](docs/strategies.md) |
 | Explore queues without Docker | [Run the simulator](docs/event-queue.md) |
 | Run tests or extend ScaleBench | [Code map and test commands](docs/architecture.md) |
+
+## Contributing
+
+Reproduce a bug, improve a scenario or submit a change. The [contribution guide](CONTRIBUTING.md) explains how to set up a branch, choose tests and share benchmark results that others can reproduce.
+
+ScaleBench is maintained by [@ML642](https://github.com/ML642). See the [contributors](https://github.com/ML642/ScaleBench/graphs/contributors) and [open issues](https://github.com/ML642/ScaleBench/issues).
+
+[Get help](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability](SECURITY.md)
+
+## License
+
+ScaleBench is licensed under the [MIT License](LICENSE).

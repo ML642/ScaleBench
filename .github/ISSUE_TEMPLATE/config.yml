@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security reports
+    url: https://github.com/ML642/ScaleBench/security/policy
+    about: Read the private reporting instructions before sharing a vulnerability.
+  - name: Setup and troubleshooting
+    url: https://github.com/ML642/ScaleBench/blob/main/SUPPORT.md
+    about: Check common build, Compose and benchmark questions.

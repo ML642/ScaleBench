@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a failed run, unexpected metric or problem with a comparison chart.
+body:
+  - type: markdown
+    attributes:
+      value: This issue will be public. For a possible vulnerability, follow the [security policy](https://github.com/ML642/ScaleBench/security/policy).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Describe what you expected and what you observed. For a metric, include the service and load stage.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: How can we reproduce it?
+      description: Include the command, steps and the smallest scenario that reproduces the problem. Remove tokens, private URLs, headers and personal data.
+      placeholder: |
+        ./build/bench/scalebench compare HEAD~1 HEAD --repo . \
+          --compose examples/compose.yaml --config examples/compose.json \
+          --report build/reports/demo.html
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the ScaleBench commit, OS and relevant Docker, Compose or browser versions.
+      placeholder: |
+        ScaleBench commit (git rev-parse --short HEAD)
+        OS and architecture
+        Docker Engine and Compose versions
+        Browser for HTML report issues
+  - type: textarea
+    id: output
+    attributes:
+      label: Relevant output
+      description: Paste just the error or the result rows. For load tests, include completed, failed and unsent counts. Check for secrets first.
+      render: text

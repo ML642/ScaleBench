@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest an improvement to a workload, comparison or report.
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to measure?
+      description: Describe the application, the workload and the decision you want to make.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What would help?
+      description: Show an example command, scenario or chart and explain what you would expect to see. Use fictional data and omit credentials.
+    validations:
+      required: true
