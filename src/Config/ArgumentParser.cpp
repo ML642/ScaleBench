@@ -164,8 +164,19 @@ Options parse_arguments(int argc, char** argv) {
     if (opts.mode == Mode::Compare) {
         if (!opts.project.empty() && opts.report.empty())
             throw std::invalid_argument("Use --project NAME with --report FILE");
-        if (!opts.report.empty() && (opts.report == config || opts.report == opts.compose_file))
-            throw std::invalid_argument("Choose a separate output file for --report");
+        if (!opts.report.empty()) {
+            namespace fs = std::filesystem;
+            auto overwrites = [&](const fs::path& input) {
+                if (input.empty()) return false;
+                std::error_code error;
+                return fs::path(opts.report).lexically_normal() == input.lexically_normal() ||
+                       fs::equivalent(opts.report, input, error);
+            };
+            if (overwrites(config) || overwrites(opts.compose_file) ||
+                (!opts.compose_file.empty() && opts.compose_service.empty() &&
+                 overwrites(fs::path(opts.repo) / opts.compose_file)))
+                throw std::invalid_argument("Choose a separate output file for --report");
+        }
         if (opts.compose_file.empty() && (!opts.compose_service.empty() || rounds_set))
             throw std::invalid_argument("compare requires --compose for --service or --rounds");
         if (!opts.compose_file.empty() && opts.compose_service.empty()) {

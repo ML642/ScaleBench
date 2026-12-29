@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="362" viewBox="0 0 960 362" role="img" aria-labelledby="title description">
+  <title id="title">MapaBY HTTP performance by target request rate</title>
+  <desc id="description">July is the top bar and August is the bottom bar at each load level. At 200 requests per second, median P95 fell from 417 to 297 ms. At 500 requests per second, both versions served fewer than 37% of planned requests.</desc>
+  <style>
+    text { font: 600 17px 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums }
+    .heading { font-size: 22px; fill: #fff }
+    .legend { fill: #f0fafb; font-size: 16px }
+    .columns { fill: #476571 }
+    .load { fill: #153946; font-size: 18px }
+    .track { fill: #edf2f5 }
+    .jul { fill: #465fb0 }
+    .aug { fill: #007f6d }
+    .jul text, .aug text { text-anchor: end }
+  </style>
+  <rect x=".5" y=".5" width="959" height="361" rx="15" fill="#fff" stroke="#d7e3e7"/>
+  <path d="M0 15 Q0 0 15 0 H945 Q960 0 960 15 V60 H0Z" fill="#102e39"/>
+  <text class="heading" x="30" y="38">MapaBY · API and web</text>
+  <g class="legend">
+    <rect x="502" y="23" width="22" height="13" rx="3" fill="#738de1"/>
+    <text x="534" y="36">July · a2e3229</text>
+    <rect x="721" y="23" width="22" height="13" rx="3" fill="#32b59c"/>
+    <text x="753" y="36">August · 842b197</text>
+  </g>
+  <g class="columns">
+    <text x="30" y="91">Target</text>
+    <text x="142" y="91">P95 latency (ms)</text>
+    <text x="568" y="91">Successful requests / planned</text>
+  </g>
+  <path d="M30 164H930 M30 229H930 M30 294H930 M543 77V349" fill="none" stroke="#e2eaed"/>
+  <g transform="translate(0 114)">
+    <text class="load" x="30" y="24">50 RPS</text>
+    <g transform="translate(0 0)" class="jul">
+      <rect x="142" width="290" height="13" rx="3" class="track"/>
+      <rect x="142" width="25.71" height="13" rx="3"/>
+      <text x="520" y="12">44.33</text>
+      <rect x="568" width="270" height="13" rx="3" class="track"/>
+      <rect x="568" width="270.00" height="13" rx="3"/>
+      <text x="930" y="12">100.0%</text>
+    </g>
+    <g transform="translate(0 23)" class="aug">
+      <rect x="142" width="290" height="13" rx="3" class="track"/>
+      <rect x="142" width="14.55" height="13" rx="3"/>
+      <text x="520" y="12">25.08</text>
+      <rect x="568" width="270" height="13" rx="3" class="track"/>
+      <rect x="568" width="270.00" height="13" rx="3"/>
+      <text x="930" y="12">100.0%</text>
+    </g>
+  </g>
+  <g transform="translate(0 179)">
+    <text class="load" x="30" y="24">100 RPS</text>
+    <g transform="translate(0 0)" class="jul">
+      <rect x="142" width="290" height="13" rx="3" class="track"/>
+      <rect x="142" width="49.76" height="13" rx="3"/>
+      <text x="520" y="12">85.79</text>
+      <rect x="568" width="270" height="13" rx="3" class="track"/>
+      <rect x="568" width="257.40" height="13" rx="3"/>
+      <text x="930" y="12">95.3%</text>
+    </g>
+    <g transform="translate(0 23)" class="aug">
+      <rect x="142" width="290" height="13" rx="3" class="track"/>
+      <rect x="142" width="62.37" height="13" rx="3"/>
+      <text x="520" y="12">107.53</text>
+      <rect x="568" width="270" height="13" rx="3" class="track"/>
+      <rect x="568" width="270.00" height="13" rx="3"/>
+      <text x="930" y="12">100.0%</text>
+    </g>
+  </g>
+  <g transform="translate(0 244)">
+    <text class="load" x="30" y="24">200 RPS</text>
+    <g transform="translate(0 0)" class="jul">
+      <rect x="142" width="290" height="13" rx="3" class="track"/>
+      <rect x="142" width="241.97" height="13" rx="3"/>
+      <text x="520" y="12">417.19</text>
+      <rect x="568" width="270" height="13" rx="3" class="track"/>
+      <rect x="568" width="189.90" height="13" rx="3"/>
+      <text x="930" y="12">70.3%</text>
+    </g>
+    <g transform="translate(0 23)" class="aug">
+      <rect x="142" width="290" height="13" rx="3" class="track"/>
+      <rect x="142" width="172.45" height="13" rx="3"/>
+      <text x="520" y="12">297.33</text>
+      <rect x="568" width="270" height="13" rx="3" class="track"/>
+      <rect x="568" width="250.65" height="13" rx="3"/>
+      <text x="930" y="12">92.8%</text>
+    </g>
+  </g>
+  <g transform="translate(0 309)">
+    <text class="load" x="30" y="24">500 RPS</text>
+    <g transform="translate(0 0)" class="jul">
+      <rect x="142" width="290" height="13" rx="3" class="track"/>
+      <rect x="142" width="196.68" height="13" rx="3"/>
+      <text x="520" y="12">339.10</text>
+      <rect x="568" width="270" height="13" rx="3" class="track"/>
+      <rect x="568" width="97.78" height="13" rx="3"/>
+      <text x="930" y="12">36.2%</text>
+    </g>
+    <g transform="translate(0 23)" class="aug">
+      <rect x="142" width="290" height="13" rx="3" class="track"/>
+      <rect x="142" width="283.41" height="13" rx="3"/>
+      <text x="520" y="12">488.63</text>
+      <rect x="568" width="270" height="13" rx="3" class="track"/>
+      <rect x="568" width="90.27" height="13" rx="3"/>
+      <text x="930" y="12">33.4%</text>
+    </g>
+  </g>
+</svg>

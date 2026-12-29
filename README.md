@@ -1,137 +1,142 @@
 # ScaleBench
 
-[JSON scenarios](docs/scenarios.md) · [CLI reference](docs/cli.md) · [Load balancing](docs/strategies.md) · [Code map](docs/architecture.md)
+**Compare HTTP performance across Git versions of your application.** ScaleBench builds two revisions, starts each Docker Compose stack in turn and runs the same workload once the services are ready. Add `--report` to chart latency, throughput and errors by service and load level in a single offline HTML file.
 
-ScaleBench is a C++20 command-line tool for testing HTTP services on your machine. Give it Docker images, a Compose stack or two Git revisions. It starts the containers, sends HTTP requests at a fixed rate or in timed stages, reports latency and errors, then removes the containers.
+[Quick start](#quick-start) · [Test your project](#compare-your-own-project) · [Compare more versions](#compare-three-or-more-versions) · [Other workflows](#other-workflows) · [CLI reference](docs/cli.md)
 
-| What do you want to find out? | Command |
-| --- | --- |
-| Can I test my API alongside its dependencies? | [Docker Compose](docs/scenarios.md#docker-compose) |
-| How do several APIs handle a shared request rate? | [Multiple services](docs/scenarios.md#multiple-services) |
-| Can my image serve 100 requests per second? | [`run`](docs/cli.md#run) |
-| Did the last commit slow down this endpoint? | [`compare`](docs/cli.md#compare) |
-| How did latency change across services and Git versions? | [Compose comparison and charts](docs/cli.md#compare-compose-stacks) |
-| Which routing strategy works best for this workload? | [`optimize`](docs/strategies.md) |
-| How do queues affect latency? | [`simulate`](docs/event-queue.md) |
+![MapaBY comparison by target request rate. At 200 RPS, P95 fell from 417 to 297 ms. At 500 RPS, both versions served fewer than 37% of planned requests.](docs/benchmarks/mapaby.svg)
 
-## First run on Ubuntu or WSL
+[Sample report (HTML)](docs/benchmarks/mapaby.html) · [Measurements by round (CSV)](docs/benchmarks/mapaby.csv) · [How to read these results](#mapaby-results)
 
-Open a terminal in the ScaleBench checkout. For real HTTP tests you need a local Docker Engine accessible from that terminal. Use images and Git revisions you trust. The commands below run the CLI on the host.
+To explore the sample without building ScaleBench, download the raw HTML file and open it locally in a browser.
+
+## Quick start
+
+Build the C++20 CLI on **Ubuntu or WSL**. You need a local Docker Engine accessible from that terminal and a Docker Compose plugin that supports `--wait`, `!reset` and `!override`.
+
+### Build the CLI
 
 ```sh
-docker version
 sudo apt-get update
-sudo apt-get install -y cmake g++ make git googletest libcurl4-openssl-dev nlohmann-json3-dev
+sudo apt-get install -y cmake g++ make git tar googletest libcurl4-openssl-dev nlohmann-json3-dev
+git clone https://github.com/ML642/ScaleBench.git
+cd ScaleBench
+
+docker version
+docker compose version
 cmake -S . -B build/bench -DCMAKE_BUILD_TYPE=Release \
   -DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/usr/src/googletest
 cmake --build build/bench -j2
 ./build/bench/scalebench --help
 ```
 
-Check that the help lists all five commands. If `run` is missing, see [build troubleshooting](docs/cli.md#troubleshooting).
+Check that the help lists `compare`. If it is missing, see [build troubleshooting](docs/cli.md#troubleshooting). Run the remaining commands from the ScaleBench checkout.
 
-Start with a disposable Nginx container.
+### Generate your first chart
 
-```sh
-./build/bench/scalebench run --image nginx:alpine --rps 100 --duration 3
-```
-
-The first run may download the image. A sample report from a local run looks like this.
-
-```text
-Completed: 300  Successful: 300  Failed: 0  Unsent: 0
-Throughput: 99.98 RPS
-Average: 0.51 ms  P95: 0.79 ms  P99: 1.22 ms
-```
-
-Check the counts first. Here, all 300 scheduled requests received a successful response. P95 means at least 95% of the measured requests finished in 0.79 ms or less. Timings depend on your machine. To test your own image, replace `nginx:alpine` and set `--port` to the port **inside** the container.
-
-## Mix endpoints and change the request rate
+The repository includes a [demo stack](examples/compose.yaml) with Nginx, a small Python API and Redis. The command below needs two local commits containing the demo. It uses the [same traffic plan](examples/compose.json) for both.
 
 ```sh
-./build/bench/scalebench run --image nginx:alpine \
-  --endpoint / --endpoint /index.html --endpoint-weights 7,3 \
-  --stages 10:2,40:2
+./build/bench/scalebench compare HEAD~1 HEAD --repo . \
+  --compose examples/compose.yaml --config examples/compose.json \
+  --project Demo --report build/reports/demo.html
 ```
 
-This schedules 20 requests in the first two seconds and 80 in the next two. Of those 100 requests, 70 go to `/` and 30 to `/index.html`. The report shows failures and P95 for each path. The same [traffic options](docs/cli.md#mix-endpoints-and-schedule-traffic) work with `compare` and `optimize`.
+Open **`build/reports/demo.html`** in a browser. Expect 60 requests to `web` and 40 to `catalog` per version. Redis starts as a dependency. Select a service and switch between 10 and 40 requests per second (RPS). If the demo code is identical in both commits, the timing differences show how much results can vary between runs.
 
-## Recreate traffic from an Nginx log
+## Compare your own project
 
-```sh
-./build/bench/scalebench import nginx examples/nginx.log > build/traffic.json
-./build/bench/scalebench run --image nginx:alpine --config build/traffic.json
+Suppose your app lives in `../shop`. Both Git tags, `v1.0` and `v1.1`, contain a root `compose.yaml` that builds an `api` service from the checked-in source. Branches and commit IDs work too. ScaleBench reads committed files without switching branches or including local edits.
+
+### 1. Define the traffic
+
+Save this as **`traffic.json`** in the ScaleBench directory. Replace the service name, internal port and paths with values from your app. The readiness check must return HTTP 2xx.
+
+```json
+{
+  "services": [
+    {
+      "name": "api",
+      "port": 8080,
+      "readiness_path": "/health",
+      "endpoints": [
+        { "path": "/products", "weight": 4 },
+        { "path": "/categories", "weight": 1 }
+      ]
+    }
+  ],
+  "stages": [
+    { "rps": 20, "duration": 10 },
+    { "rps": 50, "duration": 10 }
+  ]
+}
 ```
 
-[Import](docs/cli.md#import) derives a per-second rate and overall endpoint weights from a short log sample. It keeps GET requests by default. Review paths for sensitive data before sharing the file.
+The 4:1 weights split 700 scheduled requests into 560 for `/products` and 140 for `/categories`. To test a frontend as well, add its service and endpoints to the array. All targets share the scheduled rate. Compose starts the other dependencies even when they receive no test requests.
 
-## Test reads and writes together
-
-Build the example service and run a [JSON scenario](docs/scenarios.md) against it.
+### 2. Run both versions
 
 ```sh
-docker build -t scalebench-demo:local examples/http
-./build/bench/scalebench run --config examples/scenario.json
-```
-
-The service checks the method, path, headers and body. Expect 60 GET requests and 10 each of POST, PUT, PATCH and DELETE. The service discards writes.
-
-## Test a Docker Compose stack
-
-Use the Docker Compose plugin with support for `--wait` and [`!override`](https://docs.docker.com/reference/compose-file/merge/#replace-value). Run this example from the checkout.
-
-```sh
-docker build -t scalebench-demo:local examples/http
-./build/bench/scalebench run --compose examples/compose.yaml --config examples/compose.json
-```
-
-The [stack](examples/compose.yaml) starts Redis, the example API and Nginx. The [scenario](examples/compose.json) sends 60 requests to `web` and 40 to `catalog`. Redis is a dependency and receives no HTTP traffic. ScaleBench discovers temporary loopback ports and takes down the test project afterwards. See [Compose scenarios](docs/scenarios.md#docker-compose) for port selection, readiness and data handling.
-
-## Compare the last two commits of your API
-
-Suppose your API lives in `../my-api`, builds with a root Dockerfile and serves `GET /products` on port 8080. Both commits must start with the same settings.
-
-```sh
-./build/bench/scalebench compare HEAD~1 HEAD --repo ../my-api \
-  --port 8080 --endpoint /products --rps 50 --duration 10
-```
-
-ScaleBench builds both committed snapshots without switching branches. A positive latency delta means the second version took longer. [Try a self-contained example](docs/cli.md#try-compare-without-an-api-repository) if you don't have an API handy.
-
-## Compare Compose stacks and chart the results
-
-If both revisions of your application include a Compose file, supply its repository-relative path. Keep the [traffic scenario](examples/compose.json) on disk so both versions receive the same requests. Match the service names and endpoints to your application.
-
-```sh
-./build/bench/scalebench compare HEAD~1 HEAD --repo ../my-app \
+./build/bench/scalebench compare v1.0 v1.1 --repo ../shop \
   --compose compose.yaml --config traffic.json --rounds 3 \
-  --project my-app --report build/my-app.html
+  --project Shop --report build/reports/shop-v1.0-v1.1.html
 ```
 
-Open the HTML file locally to compare latency, throughput, failures and unsent requests by service, load stage and round. Add other saved reports in the browser to see more versions. For a fixed database and frontend with only the API built from Git, use [`--service api`](docs/cli.md#compare-compose-stacks).
+The first version is the baseline (A) and the second is the candidate (B). Three rounds run six fresh stacks in the order **AB, BA, AB**. ScaleBench discovers temporary loopback ports, probes each HTTP target and removes each test stack before starting the next.
 
-## Compare two routing strategies
+| What changes between versions? | How to run the comparison |
+| --- | --- |
+| The whole stack | Use the command above. ScaleBench reads `compose.yaml` from each Git revision. Services with only an `image` tag keep using that image. |
+| Only the API | Use `--compose ../shop/compose.yaml --service api` to keep one stack definition on disk and build the API from each revision’s root Dockerfile. |
+| One standalone image | Replace `--compose`, `--config` and `--rounds` with `--port 8080 --endpoint /products --stages 20:10,50:10`. Each revision needs a root Dockerfile. |
+
+Only build trusted revisions and use disposable data. Bind mounts and external resources can still point to shared files or databases. See [Compose setup and cleanup](docs/cli.md#compare-compose-stacks).
+
+## Compare three or more versions
+
+Each `compare` command measures **one pair**. For the next release, reuse the project name and workload, then save a new file.
 
 ```sh
-./build/bench/scalebench optimize --image nginx:alpine --replicas 3 \
-  --strategies rr,least --rounds 3 --rps 120 --duration 5
+./build/bench/scalebench compare v1.1 v1.2 --repo ../shop \
+  --compose compose.yaml --config traffic.json --rounds 3 \
+  --project Shop --report build/reports/shop-v1.1-v1.2.html
 ```
 
-This schedules 30 seconds of traffic. The three replicas share 120 RPS. A fast server can finish each request before the next arrives, leaving little evidence to distinguish the strategies. [How recommendations work](docs/strategies.md#how-to-read-the-result).
+1. Open either HTML file locally. Click **+** in the upper right to load the other report. The viewer uses Russian labels.
+2. Select a comparison, service and metric. Choose a load stage to see individual rounds. A positive P95 change means version B took longer at the 95th percentile.
+3. Scroll to the history chart. It groups comparisons with the same project name, service and stage schedule. Keep the routes, data and test conditions consistent.
 
-## Try the simulator with Docker alone
+Use a different `--project` name for each application. The [report viewer](docs/cli.md#interactive-comparison-reports) can open several projects in one tab. Reloading the page clears the extra files from that view.
 
-```sh
-docker build -t scalebench:sim .
-docker run --rm scalebench:sim | tail -9
-```
+## MapaBY results
 
-The project Dockerfile packages the simulator and log importer. By default it runs a fixed workload in virtual time and exits. To benchmark a service, use the host CLI and pass the **service image** to `--image`.
+We compared two MapaBY backend commits on a local Docker stack in WSL. The July build (`a2e3229`) and August build (`842b197`) used the same frontend, MongoDB 8 with 10,000 synthetic events and Redis 7. The traffic plan assigned 80% of requests to the API and 20% to the frontend. Each run spent four seconds at each target rate of 50, 100, 200 and 500 RPS.
 
-## Development
+| API and web combined | July | August |
+| --- | ---: | ---: |
+| Scheduled requests | 10,200 | 10,200 |
+| Successful responses | 5,605 | 6,034 |
+| Failed requests | 0 | 0 |
+| Unsent requests | 4,595 | 4,166 |
+| Share of plan served successfully | 54.95% | 59.16% |
+| Mean latency | 122.63 ms | 103.97 ms |
+| P95 latency | 358.65 ms | 375.47 ms |
+| P99 latency | 539.52 ms | 614.66 ms |
+| Throughput | 132.71 RPS | 126.25 RPS |
 
-```sh
-ctest --test-dir build/bench --output-on-failure
-```
+Counts are totals across three runs per version. Each latency and throughput value is the median of the three runs. P95 is the time within which 95% of completed requests finished. Unsent requests never started and contribute no latency samples.
 
-Start with the [code map](docs/architecture.md) to trace a request or add a strategy. For common errors and exit codes, see the [CLI reference](docs/cli.md).
+**The August build served 429 more requests overall.** Its P95 was 28.7% lower at 200 RPS and 44.1% higher at 500 RPS. At 500 RPS, both versions served less than 37% of the plan. The load generator shared a machine with the services and allowed up to 32 requests in flight. Missed starts and variation between rounds make it hard to tell which version is faster overall.
+
+A completed comparison with failed or unsent requests still writes its report and exits with code `1`. A latency increase alone leaves the exit code unchanged. See [how to read counts and latency](docs/cli.md#read-the-counts-before-comparing-latency).
+
+## Other workflows
+
+| Goal | Start here |
+| --- | --- |
+| Test a single container | `./build/bench/scalebench run --image nginx:alpine --rps 100 --duration 3` |
+| Send reads and writes to several services | [JSON scenarios, weights and readiness checks](docs/scenarios.md) |
+| Turn an Nginx access log into a workload | [Import a traffic sample](docs/cli.md#import) |
+| Compare routing strategies across replicas | [Load balancing and recommendations](docs/strategies.md) |
+| Explore queues without Docker | [Run the simulator](docs/event-queue.md) |
+| Run tests or extend ScaleBench | [Code map and test commands](docs/architecture.md) |

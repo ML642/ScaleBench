@@ -109,7 +109,7 @@ footer{padding:16px 4px;font-size:13px;color:var(--sub);overflow-wrap:anywhere}
 <div class="scroll"><table><thead><tr><th>Метрика</th><th>А</th><th>B</th><th>Разница B − А</th><th>Изменение</th></tr></thead><tbody id="metrics"></tbody></table></div>
 </section>
 <section id="historySection" hidden>
-<h2>Другие замеры проекта</h2>
+<h2 id="historyTitle"></h2>
 <p>Выбранная метрика для того же сервиса и плана нагрузки. Перед сравнением проверьте, что совпадают данные, маршруты и условия запуска.</p>
 <div id="history"></div>
 </section>
@@ -148,7 +148,11 @@ const text = (tag, content, cls='') => {
   return node;
 };
 const options = (id, entries) => el(id).replaceChildren(...entries.map(([value,label])=>new Option(label,value)));
-const stageLabel = (data,i) => i ? i+' · '+data.stages[i-1].rps+' RPS · '+data.stages[i-1].seconds+' с' : 'Весь тест';
+function stageLabel(data,i){
+  if(!i && data.stages.length>1) return 'Весь тест';
+  const stage=data.stages[i?i-1:0];
+  return (i?i+' · ':'')+stage.rps+' RPS · '+stage.seconds+' с';
+}
 function loadReport(){
   const data=current();
   document.title=data.project+' · ScaleBench';
@@ -225,9 +229,11 @@ function render(){
   const history=reports.filter(r=>r.project===data.project && JSON.stringify(r.stages)===JSON.stringify(data.stages) && getRow(r))
     .sort((x,y)=>x.timestamp-y.timestamp);
   el('historySection').hidden=history.length<2;
+  el('historyTitle').textContent=['История',el('chartTitle').textContent,row.service||'Все сервисы',stageLabel(data,row.stage)].join(' · ');
   if(history.length>1) plot('history',history.map(r=>{
     const v=getRow(r);
-    return {title:sha(r.base)+' → '+sha(r.candidate),meta:longDate(r.timestamp),a:metric(v.a.summary,key),b:metric(v.b.summary,key)};
+    return {title:sha(r.base)+' → '+sha(r.candidate),meta:longDate(r.timestamp)+' · Раундов — '+v.a.rounds.length,
+      a:metric(v.a.summary,key),b:metric(v.b.summary,key)};
   }),key);
 }
 function list(index){
@@ -244,10 +250,18 @@ function readData(source){
   const series=s=>check(s.summary) && s.rounds.length>0 && s.rounds.every(check);
   if(r.format!=='scalebench-1' || typeof r.project!=='string' || !Number.isFinite(r.timestamp) ||
      ![r.base,r.candidate].every(h=>typeof h==='string' && /^[a-f0-9]{40,64}$/.test(h)) ||
-     !r.stages.every(s=>Number.isInteger(s.rps)&&Number.isInteger(s.seconds)) ||
+     !r.stages.some(s=>s.rps>0) ||
+     !r.stages.every(s=>Number.isInteger(s.rps)&&s.rps>=0&&Number.isInteger(s.seconds)&&s.seconds>0) ||
      !r.rows.some(x=>x.stage===0 && x.service==='') ||
      !r.rows.every(x=>typeof x.service==='string' && Number.isInteger(x.stage) && x.stage>=0 && x.stage<=r.stages.length &&
        series(x.a) && series(x.b) && x.a.rounds.length===x.b.rounds.length)) throw Error();
+  // Every filter combination must have a row before adding the report.
+  const scopes=new Set(r.rows.map(x=>x.service));
+  const stages=[0];
+  if(r.stages.length>1) r.stages.forEach((s,i)=>{if(s.rps) stages.push(i+1);});
+  const pairs=new Set(r.rows.map(x=>JSON.stringify([x.service,x.stage])));
+  if(scopes.size*stages.length!==r.rows.length ||
+     [...scopes].some(s=>stages.some(i=>!pairs.has(JSON.stringify([s,i]))))) throw Error();
   return r;
 }
 el('add').onclick=()=>el('files').click();

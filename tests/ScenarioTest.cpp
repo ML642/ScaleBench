@@ -61,12 +61,32 @@ TEST(Scenario, CompareRequiresComposeForServiceTargets) {
                           "", Mode::Compare), std::invalid_argument);
 }
 
+Options parse(std::vector<std::string> arguments) {
+    std::vector<char*> argv;
+    for (auto& arg : arguments) argv.push_back(arg.data());
+    return parse_arguments(static_cast<int>(argv.size()), argv.data());
+}
+
+TEST(Scenario, ComparisonReportOptions) {
+    const auto opts = parse({"sb", "compare", "a", "b", "--project", "App", "--report", "build/out.html"});
+    EXPECT_EQ(opts.project, "App");
+    EXPECT_EQ(opts.report, "build/out.html");
+    EXPECT_THROW(parse({"sb", "compare", "a", "b", "--project", "App"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "run", "--image", "demo", "--report", "out.html"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "compare", "a", "b", "--report", "a.html", "--report", "b.html"}),
+                 std::invalid_argument);
+    for (auto path : {"./traffic.json", "app/stack.yaml"}) {
+        try {
+            parse({"sb", "compare", "a", "b", "--repo", "app", "--compose", "stack.yaml",
+                   "--config", "traffic.json", "--report", path});
+            FAIL() << "Allowed report to overwrite " << path;
+        } catch (const std::invalid_argument& e) {
+            EXPECT_STREQ(e.what(), "Choose a separate output file for --report");
+        }
+    }
+}
+
 TEST(Scenario, RejectsInvalidComposeFlags) {
-    auto parse = [](std::vector<std::string> arguments) {
-        std::vector<char*> argv;
-        for (auto& arg : arguments) argv.push_back(arg.data());
-        return parse_arguments(static_cast<int>(argv.size()), argv.data());
-    };
     EXPECT_THROW(parse({"sb", "run", "--compose", "stack.yaml"}), std::invalid_argument);
     EXPECT_THROW(parse({"sb", "optimize", "--compose", "stack.yaml", "--image", "demo"}), std::invalid_argument);
     EXPECT_THROW(parse({"sb", "compare", "a", "b", "--compose", "stack.yaml"}), std::invalid_argument);
