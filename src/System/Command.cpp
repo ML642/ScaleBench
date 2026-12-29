@@ -13,7 +13,8 @@ extern char** environ;
 namespace scalebench {
 
 // Pass arguments directly to Git and Docker. Keep stderr on the terminal.
-void run_command(std::vector<std::string> args, FILE* input, FILE* output) {
+void run_command(std::vector<std::string> args, FILE* input, FILE* output,
+                 const volatile std::sig_atomic_t* interrupted) {
     std::vector<char*> argv;
     for (auto& arg : args) argv.push_back(arg.data());
     argv.push_back(nullptr);
@@ -31,23 +32,42 @@ void run_command(std::vector<std::string> args, FILE* input, FILE* output) {
     if (error) throw std::runtime_error("Cannot start " + args.front() + ": " + std::strerror(error));
 
     int status;
-    while (waitpid(pid, &status, 0) < 0) {
-        if (errno != EINTR) throw std::runtime_error("Cannot wait for " + args.front());
+    while (true) {
+        const auto result = waitpid(pid, &status, interrupted ? WNOHANG : 0);
+        if (result == pid) break;
+        if (result < 0) {
+            if (errno == EINTR) continue;
+            throw std::runtime_error("Cannot wait for " + args.front());
+        }
+        // A supervisor may signal only ScaleBench during a long Compose startup.
+        if (interrupted && *interrupted) {
+            kill(pid, SIGTERM);
+            interrupted = nullptr;
+        } else {
+            usleep(50000);
+        }
     }
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
         throw std::runtime_error(args.front() + " " + args.at(1) + " failed");
 }
 
-std::string command_output(std::vector<std::string> args) {
+std::string command_text(std::vector<std::string> args, FILE* input) {
     auto close = [](FILE* file) { std::fclose(file); };
     std::unique_ptr<FILE, decltype(close)> output(std::tmpfile(), close);
     if (!output) throw std::runtime_error("Cannot create command output file");
-    run_command(std::move(args), nullptr, output.get());
+    run_command(std::move(args), input, output.get());
     std::rewind(output.get());
-    char line[256];
-    if (!std::fgets(line, sizeof(line), output.get()))
-        throw std::runtime_error("Missing command output");
-    return std::string(line, std::strcspn(line, "\r\n"));
+    std::string text;
+    char buffer[4096];
+    while (auto n = std::fread(buffer, 1, sizeof(buffer), output.get())) text.append(buffer, n);
+    if (std::ferror(output.get())) throw std::runtime_error("Cannot read command output");
+    return text;
+}
+
+std::string command_output(std::vector<std::string> args) {
+    auto text = command_text(std::move(args));
+    if (text.empty()) throw std::runtime_error("Missing command output");
+    return text.substr(0, text.find_first_of("\r\n"));
 }
 
 }

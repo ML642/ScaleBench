@@ -40,19 +40,25 @@ For a service on port 8080 with its own readiness probe, you can also include wr
 "$bench" run --image nginx:alpine --port 80 --endpoint / --rps 100 --duration 3
 ```
 
-ScaleBench uses the image's default startup command. Docker pulls the image if it is missing. Each container gets a limit of 1 CPU, 256 MiB of memory and 128 processes. Docker publishes its HTTP port on a free port on `127.0.0.1`. The app inside the container should listen on `0.0.0.0`.
+When running an image directly, ScaleBench uses its default startup command. Docker pulls the image if it is missing. Each container gets a limit of 1 CPU, 256 MiB of memory and 128 processes. Docker publishes its HTTP port on a free port on `127.0.0.1`. The app inside the container should listen on `0.0.0.0`.
+
+For a [Docker Compose stack](scenarios.md#docker-compose), let Compose manage resources and dependencies. Use a JSON scenario with a `services` array and omit `--image`. This mode is available only with `run`.
+
+```sh
+"$bench" run --compose examples/compose.yaml --config examples/compose.json
+```
 
 ### Shared HTTP options
 
 | Flag | Default | Accepted values |
 | --- | --- | --- |
-| `--image` | Required for `run` and `optimize` | Docker image name, optionally with a tag or digest |
+| `--image` | Required for direct image runs unless supplied in JSON | Docker image name, optionally with a tag or digest |
 | `--port` | `80` | Container TCP port, 1–65535 |
 | `--endpoint` | `/` | GET path beginning with `/`. Quote query strings, e.g. `'/items?page=1&size=10'` |
 | `--rps` | `10` | 1–1000 scheduled starts per second across all replicas |
 | `--duration` | `5` | 1–300 whole seconds per trial. Use `10`, without a unit suffix |
 
-Choose an endpoint you can call repeatedly. Use [JSON scenarios](scenarios.md) with `--config FILE` for custom methods, headers and bodies. The client sends plain HTTP requests, does not follow redirects and accepts only 2xx responses. There are no CLI flags for POST bodies, custom headers, volumes, environment variables or external target URLs. A service that requires a separately configured database or token will need a self-contained test setup.
+Choose an endpoint you can call repeatedly. Use [JSON scenarios](scenarios.md) with `--config FILE` for custom methods, headers and bodies. The client sends plain HTTP requests, does not follow redirects and accepts only 2xx responses. Use Compose to configure volumes, environment variables and a test database.
 
 ### Mix endpoints and schedule traffic
 

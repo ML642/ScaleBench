@@ -48,6 +48,9 @@ jobs:
           grep -F 'Service web | completed 60 | failed 0 | unsent 0' build/services.txt
           grep -F 'Service catalog | completed 40 | failed 0 | unsent 0' build/services.txt
 
+      - name: Verify Docker Compose routing and cleanup
+        run: python3 tests/compose_integration.py ./build/scalebench
+
   check-image:
     if: github.event_name == 'pull_request'
     needs: test

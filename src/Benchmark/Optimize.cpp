@@ -136,11 +136,11 @@ bool optimize(const Options& options, const volatile std::sig_atomic_t& interrup
         std::cout << '\n';
     }
     std::deque<Container> containers;
-    std::vector<std::string> urls;
+    std::vector<HttpTarget> targets;
     for (int i = 0; i < options.replicas; ++i) {
         if (interrupted) return false;
         auto& replica = containers.emplace_back(options.image, options.port);
-        urls.push_back(replica.url(options.port, ""));
+        targets.push_back({replica.url(options.port, "")});
     }
 
     std::cout << std::fixed << std::setprecision(3);
@@ -152,7 +152,7 @@ bool optimize(const Options& options, const volatile std::sig_atomic_t& interrup
             auto strategy = make_strategy(s.strategy, 42 + round, options.weights);
             if (options.traffic.endpoints.size() > 1)
                 std::cout << "[" << round + 1 << "] " << s.name << " paths\n";
-            const auto trial = run_trial(urls, options, *strategy, interrupted);
+            const auto trial = run_trial(targets, options, *strategy, interrupted);
             if (interrupted) return false;
             s.record(trial);
             const auto& r = trial.result;

@@ -40,7 +40,7 @@ void checked(CURLMcode code) {
 
 }
 
-HttpClient::HttpClient(const std::vector<std::string>& origins, const Traffic& traffic,
+HttpClient::HttpClient(const std::vector<HttpTarget>& origins, const Traffic& traffic,
                        int concurrency) : origins_(origins), traffic_(traffic) {
     if (origins.empty() || traffic.endpoints.empty() || concurrency < 1)
         throw std::invalid_argument("Empty HTTP pool");
@@ -84,7 +84,7 @@ HttpClient::Headers HttpClient::headers(const Endpoint& endpoint) {
 }
 
 void HttpClient::configure(CURL* handle, std::size_t replica, const Endpoint& ep, curl_slist* headers) {
-    const auto url = origins_.at(replica) + ep.path;
+    const auto url = origins_.at(replica).origin + ep.path;
     // Each easy handle serves different endpoints. Replace all request-specific
     // options on every use. The pool owns the immutable bodies and header lists.
     if (curl_easy_setopt(handle, CURLOPT_URL, url.c_str()) ||

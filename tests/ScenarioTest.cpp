@@ -1,3 +1,4 @@
+#include "Config/ArgumentParser.hpp"
 #include "Config/Scenario.hpp"
 #include <gtest/gtest.h>
 #include <sstream>
@@ -5,11 +6,63 @@
 namespace scalebench {
 namespace {
 
-Options scenario(const std::string& json) {
+Options scenario(const std::string& json, const std::string& compose = {}) {
     std::istringstream input(json);
     Options options;
+    options.compose_file = compose;
     parse_scenario(input, options);
     return options;
+}
+
+TEST(Scenario, ComposeNamesUseSharedScheduleAndOptionalPorts) {
+    const auto opts = scenario(R"({
+        "services":[
+          {"name":"API_v1","port":8080,"readiness_path":"/ready",
+           "endpoints":[{"method":"POST","path":"/","weight":3}]},
+          {"name":"frontend.web","endpoints":[{"path":"/"}]}
+        ], "rps":4,"duration":2
+    })", "compose.yaml");
+    ASSERT_EQ(opts.services.size(), 2u);
+    EXPECT_EQ(opts.services[0].name, "API_v1");
+    EXPECT_EQ(opts.services[0].port, 8080);
+    EXPECT_EQ(opts.services[0].readiness.path, "/ready");
+    EXPECT_TRUE(opts.services[1].image.empty());
+    EXPECT_EQ(opts.services[1].port, 0);
+    std::vector<int> counts(2);
+    for (const auto& request : schedule(opts.traffic))
+        ++counts.at(opts.traffic.endpoints.at(request.endpoint).service);
+    EXPECT_EQ(counts, (std::vector<int>{6, 2}));
+}
+
+TEST(Scenario, ComposeNeedsNamedTargetsAndNoImageOverrides) {
+    for (auto config : {
+        R"({"endpoints":[{"path":"/"}]})",
+        R"({"services":[{"name":"web","image":"nginx","endpoints":[{"path":"/"}]}]})",
+        R"({"services":[{"name":"web","port":0,"endpoints":[{"path":"/"}]}]})",
+        R"({"services":[{"name":"--help","endpoints":[{"path":"/"}]}]})",
+        R"({"services":[{"name":"web","endpoints":[{"path":"/"}]},
+                        {"name":"web","endpoints":[{"path":"/"}]}]})",
+        R"({"services":[{"name":"web","endpoints":[{"method":"POST","path":"/"}]}]})"
+    }) {
+        EXPECT_THROW(scenario(config, "compose.yaml"), std::invalid_argument) << config;
+    }
+    EXPECT_THROW(scenario(R"({"services":[{"name":"web","endpoints":[{"path":"/"}]}]})"),
+                 std::invalid_argument);
+}
+
+TEST(Scenario, ComposeFlagsRequireRunAndConfig) {
+    auto parse = [](std::vector<std::string> arguments) {
+        std::vector<char*> argv;
+        for (auto& arg : arguments) argv.push_back(arg.data());
+        return parse_arguments(static_cast<int>(argv.size()), argv.data());
+    };
+    EXPECT_THROW(parse({"sb", "run", "--compose", "stack.yaml"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "optimize", "--compose", "stack.yaml", "--image", "demo"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "compare", "a", "b", "--compose", "stack.yaml"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "run", "--compose", "a", "--compose", "b", "--config", "traffic.json"}),
+                 std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "run", "--image", "demo", "--config", "traffic.json", "--compose", "a"}),
+                 std::invalid_argument);
 }
 
 TEST(Scenario, MixedMethodsOnSamePathAndGetOnlyProbe) {

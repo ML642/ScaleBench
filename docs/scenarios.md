@@ -59,6 +59,38 @@ ScaleBench starts one container per service (up to 16) on a temporary Docker net
 
 Traffic starts after every service passes its own readiness check. The services share a pool of 32 concurrent requests. A slow service can consume capacity and affect the others. Containers and the network are cleaned up after the run. The `compare` and `optimize` commands still require the single-image format.
 
+## Docker Compose
+
+Use `run --compose FILE --config FILE` with a local Docker Engine and a Compose plugin that supports [`up --wait`](https://docs.docker.com/reference/cli/docker/compose/up/) and [`!override`](https://docs.docker.com/reference/compose-file/merge/#replace-value). Start with [compose.yaml](../examples/compose.yaml) and [compose.json](../examples/compose.json).
+
+```sh
+docker build -t scalebench-demo:local examples/http
+./build/bench/scalebench run --compose examples/compose.yaml --config examples/compose.json
+```
+
+Compose starts the entire active stack in a uniquely named project. The JSON `services` array selects 1–16 HTTP targets by exact Compose service name. Omit `--image` and all JSON `image` fields. Define images, builds, dependencies, environment variables, health checks and resource limits in Compose. Use the same endpoints, requests and timing options as above.
+
+For example, to benchmark only the API in the example stack, save the following as `traffic.json` and pass it to `--config`. Nginx and Redis will still start.
+
+```json
+{
+  "services": [
+    { "name": "catalog", "port": 8080, "readiness_path": "/ready",
+      "endpoints": [{ "path": "/items" }] }
+  ],
+  "rps": 20,
+  "duration": 5
+}
+```
+
+1. ScaleBench reads the resolved Compose configuration. An explicit `port` selects the internal TCP port. Otherwise it looks for one distinct TCP target in `ports`, falling back to `expose` if there are no TCP mappings. Set `port` for ambiguous or undeclared ports, including ports declared only in a Dockerfile.
+2. A temporary override replaces host port mappings for the run. Each selected replica gets a free port on `127.0.0.1`. Dependencies have no published ports. Containers can still use their Compose service names and internal ports. The original file stays unchanged. Host networking is unsupported.
+3. Compose waits up to 60 seconds for services to be running or healthy. Define a health check on dependencies that take time to initialize. ScaleBench discovers running containers and ports and checks HTTP readiness on each selected replica before starting the timer.
+4. Endpoint weights share one request rate across services. Requests rotate among replicas of the selected service. The report lists completed, failed and unsent requests, throughput and mean, P95 and P99 latency per service. Requests used for readiness are excluded.
+5. ScaleBench runs [`docker compose down`](https://docs.docker.com/reference/cli/docker/compose/down/) for the generated project on completion, startup failure or a handled interruption. It leaves volumes and images in place. If cleanup fails, the printed project name lets you retry with `docker compose -p PROJECT -f FILE down`.
+
+Use a trusted Compose file with disposable data and a local Docker context. A separate project name does not isolate bind mounts, external resources or explicitly named volumes. Fixed `container_name` values can conflict with existing containers. Check these settings before running the test.
+
 ## Request settings
 
 Each entry in the required, nonempty `endpoints` array has its own settings.

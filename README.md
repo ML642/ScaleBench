@@ -2,10 +2,11 @@
 
 [JSON scenarios](docs/scenarios.md) · [CLI reference](docs/cli.md) · [Load balancing](docs/strategies.md) · [Code map](docs/architecture.md)
 
-ScaleBench is a C++20 command-line tool for testing an HTTP service on your machine. Give it a Docker image or two Git revisions. It starts the containers, sends HTTP requests at a fixed rate or in timed stages, reports latency and errors, then removes the containers.
+ScaleBench is a C++20 command-line tool for testing HTTP services on your machine. Give it Docker images, a Compose stack or two Git revisions. It starts the containers, sends HTTP requests at a fixed rate or in timed stages, reports latency and errors, then removes the containers.
 
 | What do you want to find out? | Command |
 | --- | --- |
+| Can I test my API alongside its dependencies? | [Docker Compose](docs/scenarios.md#docker-compose) |
 | How do several APIs handle a shared request rate? | [Multiple services](docs/scenarios.md#multiple-services) |
 | Can my image serve 100 requests per second? | [`run`](docs/cli.md#run) |
 | Did the last commit slow down this endpoint? | [`compare`](docs/cli.md#compare) |
@@ -73,6 +74,17 @@ docker build -t scalebench-demo:local examples/http
 ```
 
 The service checks the method, path, headers and body. Expect 60 GET requests and 10 each of POST, PUT, PATCH and DELETE. The service discards writes.
+
+## Test a Docker Compose stack
+
+Use the Docker Compose plugin with support for `--wait` and [`!override`](https://docs.docker.com/reference/compose-file/merge/#replace-value). Run this example from the checkout.
+
+```sh
+docker build -t scalebench-demo:local examples/http
+./build/bench/scalebench run --compose examples/compose.yaml --config examples/compose.json
+```
+
+The [stack](examples/compose.yaml) starts Redis, the example API and Nginx. The [scenario](examples/compose.json) sends 60 requests to `web` and 40 to `catalog`. Redis is a dependency and receives no HTTP traffic. ScaleBench discovers temporary loopback ports and takes down the test project afterwards. See [Compose scenarios](docs/scenarios.md#docker-compose) for port selection, readiness and data handling.
 
 ## Compare the last two commits of your API
 

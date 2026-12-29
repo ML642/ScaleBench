@@ -18,7 +18,7 @@ namespace scalebench {
     struct ServiceConfig {
         std::string name;
         std::string image;
-        int port;
+        int port; // 0 selects the port from Compose.
         Endpoint readiness;
     };
 
@@ -26,6 +26,7 @@ namespace scalebench {
         std::vector<ServiceConfig> services;
         Mode mode = Mode::Run;
         std::string image;
+        std::string compose_file;
         std::string repo = ".";
         std::string baseline;
         std::string candidate;

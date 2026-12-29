@@ -1,4 +1,5 @@
 #include "BenchmarkRunner.hpp"
+#include "Docker/Compose.hpp"
 #include "Docker/Container.hpp"
 #include "Http/HttpClient.hpp"
 #include "Metrics/BenchmarkReport.hpp"
@@ -7,26 +8,36 @@
 #include <chrono>
 #include <iostream>
 #include <deque>
+#include <stdexcept>
 
 namespace scalebench {
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 
-Trial run_trial(const std::vector<std::string>& urls, const Options& opts,
+Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
                 ILoadBalancingStrategy& strategy, const volatile std::sig_atomic_t& interrupted) {
     const auto& traffic = opts.traffic;
     const auto plan = schedule(traffic);
     const int planned = static_cast<int>(plan.size());
-    HttpClient client(urls, traffic, std::min(32, planned));
+    HttpClient client(targets, traffic, std::min(32, planned));
     const bool routed = !opts.services.empty();
-    for (std::size_t i = 0; i < urls.size() && !interrupted; ++i) {
-        if (routed)
-            client.wait_ready(i, opts.services[i].readiness, opts.services[i].name, interrupted);
-        else
+    std::vector<std::vector<std::size_t>> replicas(opts.services.size());
+    std::vector<std::size_t> cursor(opts.services.size());
+    for (std::size_t i = 0; i < targets.size() && !interrupted; ++i) {
+        if (routed) {
+            const auto index = targets[i].service;
+            const auto& service = opts.services.at(index);
+            replicas[index].push_back(i);
+            client.wait_ready(i, service.readiness, service.name, interrupted);
+        } else {
             client.wait_ready(i, traffic.readiness, "replica " + std::to_string(i), interrupted);
+        }
     }
-    std::vector<unsigned> active(urls.size());
-    std::vector<int> counts(urls.size());
+    if (interrupted) return {};
+    for (std::size_t i = 0; i < replicas.size(); ++i)
+        if (replicas[i].empty()) throw std::runtime_error("No HTTP target for " + opts.services[i].name);
+    std::vector<unsigned> active(targets.size());
+    std::vector<int> counts(targets.size());
     int overlapping = 0;
     BenchmarkReport report(planned);
     std::vector<BenchmarkReport> breakdown;
@@ -52,8 +63,10 @@ Trial run_trial(const std::vector<std::string>& urls, const Options& opts,
         while (auto result = client.next_result()) {
             --active[result->replica];
             // Fast errors should never make a failing replica look attractive.
-            if (routed) service_reports[result->replica].record(result->milliseconds, result->success);
-            else if (result->success) strategy.observe(result->replica, result->milliseconds);
+            if (routed) {
+                auto& service = service_reports[targets[result->replica].service];
+                service.record(result->milliseconds, result->success);
+            } else if (result->success) strategy.observe(result->replica, result->milliseconds);
             report.record(result->milliseconds, result->success);
             if (!breakdown.empty())
                 breakdown[result->endpoint].record(result->milliseconds, result->success);
@@ -65,7 +78,9 @@ Trial run_trial(const std::vector<std::string>& urls, const Options& opts,
         const auto due = next < plan.size() ? start + plan[next].offset : finish;
         if (next < plan.size() && client.available() && now >= due) {
             if (client.busy()) ++overlapping;
-            const auto replica = routed ? traffic.endpoints[plan[next].endpoint].service
+            // Select a service by endpoint weight, then rotate its replicas independently.
+            const auto service = traffic.endpoints[plan[next].endpoint].service;
+            const auto replica = routed ? replicas[service][cursor[service]++ % replicas[service].size()]
                                         : strategy.select(active);
             client.send(replica, plan[next].endpoint);
             ++active[replica];
@@ -90,7 +105,8 @@ Trial run_trial(const std::vector<std::string>& urls, const Options& opts,
             std::cout << "Service " << opts.services[i].name << " | completed " << stats.completed
                       << " | failed " << stats.failed << " | unsent " << stats.unsent
                       << " | " << stats.throughput << " RPS";
-            if (stats.completed) std::cout << " | P95 " << stats.p95 << " ms";
+            if (stats.completed) std::cout << " | P95 " << stats.p95 << " ms | P99 " << stats.p99
+                                           << " ms | avg " << stats.average << " ms";
             std::cout << '\n';
         }
         for (std::size_t i = 0; i < breakdown.size(); ++i) {
@@ -108,18 +124,27 @@ Trial run_trial(const std::vector<std::string>& urls, const Options& opts,
 
 BenchmarkResult run_benchmark(const Options& options, const volatile std::sig_atomic_t& interrupted) {
     auto strategy = make_strategy(Strategy::RoundRobin);
+    if (!options.compose_file.empty()) {
+        ComposeProject project(options.compose_file);
+        auto targets = project.start(options.services, interrupted);
+        if (interrupted) return {};
+        std::cout << "Combined load | " << options.traffic.describe() << std::endl;
+        auto result = run_trial(targets, options, *strategy, interrupted).result;
+        project.stop();
+        return result;
+    }
     if (!options.services.empty()) {
         Network network;
         std::deque<Container> containers;
-        std::vector<std::string> urls;
+        std::vector<HttpTarget> targets;
         for (const auto& service : options.services) {
             if (interrupted) return {};
             auto& container = containers.emplace_back(service.image, service.port, &network, service.name);
-            urls.push_back(container.url(service.port, ""));
-            std::cout << service.name << " | " << service.image << " | " << urls.back() << '\n';
+            targets.push_back({container.url(service.port, ""), targets.size()});
+            std::cout << service.name << " | " << service.image << " | " << targets.back().origin << '\n';
         }
         std::cout << "Combined load | " << options.traffic.describe() << std::endl;
-        auto result = run_trial(urls, options, *strategy, interrupted).result;
+        auto result = run_trial(targets, options, *strategy, interrupted).result;
         for (auto& container : containers) container.remove();
         return result;
     }
@@ -133,7 +158,7 @@ BenchmarkResult run_benchmark(const Options& options, const volatile std::sig_at
         std::cout << url << " | " << endpoints.size() << " endpoints";
     std::cout << " | " << options.traffic.describe() << std::endl;
 
-    auto result = run_trial({url}, options, *strategy, interrupted).result;
+    auto result = run_trial({{url}}, options, *strategy, interrupted).result;
     container.remove();
     return result;
 }

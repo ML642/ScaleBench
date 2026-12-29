@@ -1,0 +1,21 @@
+services:
+  cache:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 2s
+      retries: 10
+  catalog:
+    image: scalebench-demo:local
+    build: ./http
+    expose: ["8080"]
+    depends_on:
+      cache:
+        condition: service_healthy
+  web:
+    image: nginx:alpine
+    ports: ["8080:80"]

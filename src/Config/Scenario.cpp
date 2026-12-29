@@ -102,21 +102,32 @@ void parse_services(const Json& services, Traffic& traffic, Options& options) {
         throw std::invalid_argument("Multiple services require the run command");
     if (!services.is_array() || services.empty() || services.size() > 16)
         throw std::invalid_argument("Expected 1..16 entries in services");
+    const bool compose = !options.compose_file.empty();
     std::set<std::string> names;
     for (const auto& item : services) {
         try {
             fields(item, {"name", "image", "port", "endpoints", "readiness_path"});
-            if (!item.contains("name") || !item.contains("image"))
-                throw std::invalid_argument("Each service needs a name and image");
+            if (!item.contains("name")) throw std::invalid_argument("Each service needs a name");
             auto name = text(item["name"]);
-            if (name.empty() || name.size() > 63 || name.front() == '-' || name.back() == '-' ||
-                name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") != name.npos ||
-                !names.insert(name).second)
-                throw std::invalid_argument("Expected a unique lowercase DNS label");
-            auto image = text(item["image"]);
-            if (image.empty() || image.front() == '-' || image.find(' ') != image.npos)
-                throw std::invalid_argument("Invalid service image");
-            int port = item.contains("port") ? integer(item, "port", 1, 65535) : 80;
+            if (name.empty() || !names.insert(name).second)
+                throw std::invalid_argument("Expected a unique service name");
+            std::string image;
+            if (compose) {
+                if (item.contains("image"))
+                    throw std::invalid_argument("Set images in the Compose file only");
+                if (!std::isalnum(static_cast<unsigned char>(name.front())) ||
+                    name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != name.npos)
+                    throw std::invalid_argument("Invalid Compose service name");
+            } else {
+                if (name.size() > 63 || name.front() == '-' || name.back() == '-' ||
+                    name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") != name.npos)
+                    throw std::invalid_argument("Expected a lowercase DNS label");
+                if (!item.contains("image")) throw std::invalid_argument("Missing service image");
+                image = text(item["image"]);
+                if (image.empty() || image.front() == '-' || image.find(' ') != image.npos)
+                    throw std::invalid_argument("Invalid service image");
+            }
+            int port = item.contains("port") ? integer(item, "port", 1, 65535) : (compose ? 0 : 80);
             auto probe = parse_endpoints(item, traffic, options.services.size());
             options.services.push_back({name, image, port, std::move(probe)});
         } catch (const std::invalid_argument& e) {
@@ -139,6 +150,8 @@ void parse_scenario(std::istream& input, Options& options) {
         fields(config, {"services", "stages", "rps", "duration"});
         parse_services(config["services"], traffic, options);
     } else {
+        if (!options.compose_file.empty())
+            throw std::invalid_argument("--compose requires a scenario with a services array");
         fields(config, {"image", "port", "endpoints", "readiness_path", "stages", "rps", "duration"});
         if (config.contains("image")) options.image = text(config["image"]);
         if (config.contains("port")) options.port = integer(config, "port", 1, 65535);

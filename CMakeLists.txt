@@ -38,6 +38,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             src/Benchmark/BenchmarkRunner.cpp
             src/Benchmark/Compare.cpp
             src/Benchmark/Optimize.cpp
+            src/Docker/Compose.cpp
             src/Docker/Container.cpp
             src/Docker/Image.cpp
             src/Git/Repository.cpp
@@ -47,7 +48,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         )
         target_compile_definitions(scalebench PRIVATE SCALEBENCH_HTTP)
         target_compile_options(scalebench PRIVATE -Wall -Wextra -Wpedantic)
-        target_link_libraries(scalebench PRIVATE CURL::libcurl)
+        target_link_libraries(scalebench PRIVATE CURL::libcurl nlohmann_json::nlohmann_json)
     else()
         message(STATUS "Simulator only. Install libcurl4-openssl-dev to enable run and compare.")
     endif()

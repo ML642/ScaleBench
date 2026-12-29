@@ -22,6 +22,7 @@ int main(int argc, char** argv) {
                      "scalebench import nginx FILE [--port 80] [--readiness-path /ready] [--include-writes] > traffic.json\n";
 #ifdef SCALEBENCH_HTTP
         std::cout << "scalebench run (--image IMAGE | --config FILE) [options]\n"
+                     "scalebench run --compose FILE --config FILE (services by Compose name, optional internal port)\n"
                      "scalebench compare BASE CANDIDATE [--repo DIR] [options]\n"
                      "scalebench optimize (--image IMAGE | --config FILE) [--replicas 3] [--rounds 3] [options]\n"
                      "  --strategies rr,least,p2c,random,shuffle,ewma,wrr,wleast\n"

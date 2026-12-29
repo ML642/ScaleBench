@@ -92,9 +92,18 @@ Options parse_arguments(int argc, char** argv) {
             config = value;
             continue;
         }
+        if (flag == "--compose") {
+            if (opts.mode != Mode::Run || !opts.compose_file.empty() || value.empty() || value.starts_with('-'))
+                throw std::invalid_argument("Expected one --compose FILE with run");
+            opts.compose_file = value;
+            continue;
+        }
         if (flag == "--port" || flag == "--endpoint" || flag == "--endpoint-weights" ||
             flag == "--stages" || flag == "--rps" || flag == "--duration") traffic_flags = true;
-        if (flag == "--image" && opts.mode != Mode::Compare) image = value;
+        if (flag == "--image" && opts.mode != Mode::Compare) {
+            if (value.empty()) throw std::invalid_argument("Expected --image IMAGE");
+            image = value;
+        }
         else if (flag == "--repo" && opts.mode == Mode::Compare) opts.repo = value;
         else if (flag == "--replicas" && opts.mode == Mode::Optimize) {
             opts.replicas = number(value, 16);
@@ -130,6 +139,8 @@ Options parse_arguments(int argc, char** argv) {
         }
         else throw std::invalid_argument("Unknown option: " + std::string(flag));
     }
+    if (!opts.compose_file.empty() && (config.empty() || !image.empty()))
+        throw std::invalid_argument("Use --compose FILE with --config FILE and omit --image");
     if (!config.empty()) {
         if (traffic_flags)
             throw std::invalid_argument("--config replaces --port, --endpoint, --endpoint-weights, --rps, --duration and --stages");

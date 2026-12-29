@@ -1,0 +1,25 @@
+{
+  "services": [
+    {
+      "name": "web",
+      "endpoints": [{ "path": "/", "weight": 6 }]
+    },
+    {
+      "name": "catalog",
+      "readiness_path": "/ready",
+      "endpoints": [
+        { "path": "/items", "weight": 3 },
+        {
+          "method": "POST",
+          "path": "/items",
+          "headers": { "X-Example": "create" },
+          "body": { "id": 1 }
+        }
+      ]
+    }
+  ],
+  "stages": [
+    { "rps": 10, "duration": 2 },
+    { "rps": 40, "duration": 2 }
+  ]
+}
