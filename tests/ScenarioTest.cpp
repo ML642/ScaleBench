@@ -67,6 +67,21 @@ Options parse(std::vector<std::string> arguments) {
     return parse_arguments(static_cast<int>(argv.size()), argv.data());
 }
 
+TEST(Scenario, ConcurrencyAcrossHttpCommands) {
+    EXPECT_EQ(parse({"sb", "run", "--image", "demo"}).concurrency, 32);
+    EXPECT_EQ(parse({"sb", "run", "--image", "demo", "--concurrency", "1"}).concurrency, 1);
+    EXPECT_EQ(parse({"sb", "compare", "a", "b", "--concurrency", "128"}).concurrency, 128);
+    EXPECT_EQ(parse({"sb", "optimize", "--image", "demo", "--concurrency", "4096"}).concurrency, 4096);
+}
+
+TEST(Scenario, RejectsInvalidConcurrency) {
+    for (auto value : {"0", "-1", "1.5", "4097", "abc", ""})
+        EXPECT_THROW(parse({"sb", "run", "--image", "demo", "--concurrency", value}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "compare", "a", "b", "--concurrency"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "compare", "a", "b", "--concurrency", "2", "--concurrency", "4"}),
+                 std::invalid_argument);
+}
+
 TEST(Scenario, ComparisonReportOptions) {
     const auto opts = parse({"sb", "compare", "a", "b", "--project", "App", "--report", "build/out.html"});
     EXPECT_EQ(opts.project, "App");

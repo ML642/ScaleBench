@@ -72,7 +72,7 @@ Save this as **`traffic.json`** in the ScaleBench directory. Replace the service
 }
 ```
 
-The 4:1 weights split 700 scheduled requests into 560 for `/products` and 140 for `/categories`. To test a frontend as well, add its service and endpoints to the array. All targets share the scheduled rate. Compose starts the other dependencies even when they receive no test requests.
+The 4:1 weights split 700 scheduled requests into 560 for `/products` and 140 for `/categories`. To test a frontend as well, add its service and endpoints to the array. All targets share the scheduled rate and a pool of up to 32 simultaneous requests by default. Add `--concurrency 128` to the command below to raise that limit for both versions. Compose starts the other dependencies even when they receive no test requests.
 
 ### 2. Run both versions
 
@@ -104,7 +104,7 @@ Each `compare` command measures **one pair**. For the next release, reuse the pr
 
 1. Open either HTML file locally. Click **+** in the upper right to load the other report. The viewer uses Russian labels.
 2. Select a comparison, service and metric. Choose a load stage to see individual rounds. A positive P95 change means version B took longer at the 95th percentile.
-3. Scroll to the history chart. It groups comparisons with the same project name, service and stage schedule. Keep the routes, data and test conditions consistent.
+3. Scroll to the history chart. It groups comparisons with the same project name, service, stage schedule and concurrency limit. Keep the routes, data and test conditions consistent.
 
 Use a different `--project` name for each application. The [report viewer](docs/cli.md#interactive-comparison-reports) can open several projects in one tab. Reloading the page clears the extra files from that view.
 

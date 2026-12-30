@@ -57,7 +57,7 @@ Each service needs a unique `name`, an `image` and its own `endpoints`. Put `por
 
 ScaleBench starts one container per service (up to 16) on a temporary Docker network. Service names are DNS aliases. Use lowercase letters, digits and interior hyphens, up to 63 characters. For example, an app configured to call `http://catalog:8080/items` can reach the catalog container. Use trusted images with disposable data. Each service starts with its image defaults. ScaleBench does not configure dependencies or pass environment variables.
 
-Traffic starts after every service passes its own readiness check. The services share a pool of 32 concurrent requests. A slow service can consume capacity and affect the others. Containers and the network are cleaned up after the run. To compare several services across Git revisions, use the Compose format below. `optimize` requires the single-image format.
+Traffic starts after every service passes its own readiness check. All services share one HTTP pool. Set its limit with the CLI flag `--concurrency N` (default 32). A slow service can consume capacity and affect the others. Containers and the network are cleaned up after the run. To compare several services across Git revisions, use the Compose format below. `optimize` requires the single-image format.
 
 ## Docker Compose
 

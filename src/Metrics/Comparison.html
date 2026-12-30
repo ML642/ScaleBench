@@ -157,7 +157,8 @@ function loadReport(){
   const data=current();
   document.title=data.project+' · ScaleBench';
   el('project').textContent=data.project;
-  el('subtitle').textContent=longDate(data.timestamp)+'  ·  Раундов на версию — '+data.rows[0].a.rounds.length;
+  el('subtitle').textContent=longDate(data.timestamp)+'  ·  Раундов на версию — '+data.rows[0].a.rounds.length+
+    '  ·  Лимит одновременных запросов — '+(data.concurrency ?? 32);
   for(const name of ['base','candidate']){
     el(name).textContent=sha(data[name]);
     el(name).title=data[name];
@@ -226,7 +227,8 @@ function render(){
     (a.unsent+b.unsent?'Часть запросов не отправлена. Они исключены из задержек. ':'')+
     (data.stages.length>1?'RPS ступени рассчитан по её плановой длительности. ':'')+
     'Прочерк означает, что данных нет или базовое значение для процента равно нулю.';
-  const history=reports.filter(r=>r.project===data.project && JSON.stringify(r.stages)===JSON.stringify(data.stages) && getRow(r))
+  const history=reports.filter(r=>r.project===data.project && (r.concurrency ?? 32)===(data.concurrency ?? 32)
+    && JSON.stringify(r.stages)===JSON.stringify(data.stages) && getRow(r))
     .sort((x,y)=>x.timestamp-y.timestamp);
   el('historySection').hidden=history.length<2;
   el('historyTitle').textContent=['История',el('chartTitle').textContent,row.service||'Все сервисы',stageLabel(data,row.stage)].join(' · ');
@@ -249,6 +251,7 @@ function readData(source){
     .every(k=>Number.isFinite(m[k]) || (['average','p95','p99'].includes(k) && m[k]===null));
   const series=s=>check(s.summary) && s.rounds.length>0 && s.rounds.every(check);
   if(r.format!=='scalebench-1' || typeof r.project!=='string' || !Number.isFinite(r.timestamp) ||
+     (r.concurrency!==undefined && (!Number.isInteger(r.concurrency) || r.concurrency<1)) ||
      ![r.base,r.candidate].every(h=>typeof h==='string' && /^[a-f0-9]{40,64}$/.test(h)) ||
      !r.stages.some(s=>s.rps>0) ||
      !r.stages.every(s=>Number.isInteger(s.rps)&&s.rps>=0&&Number.isInteger(s.seconds)&&s.seconds>0) ||

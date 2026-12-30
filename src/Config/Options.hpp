@@ -37,6 +37,7 @@ namespace scalebench {
         NginxImport import_settings;
 
         int port = 80;
+        int concurrency = 32;
         int replicas = 3;
         std::vector<unsigned> weights;
         std::vector<std::string> strategies;

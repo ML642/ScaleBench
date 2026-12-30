@@ -45,7 +45,7 @@ When running an image directly, ScaleBench uses its default startup command. Doc
 For a [Docker Compose stack](scenarios.md#docker-compose), let Compose manage resources and dependencies. Use a JSON scenario with a `services` array and omit `--image`. You can reuse the same scenario for [Git comparisons](#compare-compose-stacks).
 
 ```sh
-"$bench" run --compose examples/compose.yaml --config examples/compose.json
+"$bench" run --compose examples/compose.yaml --config examples/compose.json --concurrency 64
 ```
 
 ### Shared HTTP options
@@ -56,6 +56,7 @@ For a [Docker Compose stack](scenarios.md#docker-compose), let Compose manage re
 | `--port` | `80` | Container TCP port, 1–65535 |
 | `--endpoint` | `/` | GET path beginning with `/`. Quote query strings, e.g. `'/items?page=1&size=10'` |
 | `--rps` | `10` | 1–1000 scheduled starts per second across all replicas |
+| `--concurrency` | `32` | 1–4096 simultaneous requests across all services and replicas. Works with `--config` |
 | `--duration` | `5` | 1–300 whole seconds per trial. Use `10`, without a unit suffix |
 
 Choose an endpoint you can call repeatedly. Use [JSON scenarios](scenarios.md) with `--config FILE` for custom methods, headers and bodies. The client sends plain HTTP requests, does not follow redirects and accepts only 2xx responses. Use Compose to configure volumes, environment variables and a test database.
@@ -80,7 +81,7 @@ Repeat `--endpoint` for distinct GET paths. All three HTTP commands accept these
 
 1. Docker starts the container. Pulling or building an image can take longer than the actual test.
 2. Before timing, ScaleBench probes the first GET endpoint or the configured `readiness_path` on each replica until it gets a 2xx response. It retries about every 200 ms after a failed attempt for roughly 15 seconds per replica. These requests appear in server logs but stay out of the report.
-3. The client schedules requests for the specified duration. At most 32 requests can be in flight across the entire pool. Each has a two-second timeout.
+3. The client schedules requests for the specified duration. The pool has one slot per planned request up to the `--concurrency` limit (default 32). Increasing the limit allows more requests in flight without changing the scheduled RPS. Each request has a two-second timeout.
 4. At the deadline the client stops starting requests, waits for outstanding transfers, prints results and cleans up. For `optimize`, containers stay up between trials.
 
 ### Read the counts before comparing latency
@@ -102,7 +103,7 @@ Here, 490 transfers finished. Seven of those failed, and ten never started. Do n
 | Throughput | Completed divided by elapsed seconds, including the final drain |
 | Average, P95, P99 | Elapsed milliseconds for all completed transfers. Percentiles use nearest rank |
 
-A quick HTTP 500 can lower the average. Check failures and unsent requests before treating a smaller latency as an improvement. If `Unsent` is high, try a lower RPS and check whether your machine or the 32-request pool is limiting the generator.
+A quick HTTP 500 can lower the average. Check failures and unsent requests before treating a smaller latency as an improvement. If `Unsent` is high, try a lower RPS and check CPU usage and try a higher `--concurrency` value.
 
 ## Compare
 
@@ -145,7 +146,7 @@ Add `--report FILE.html` to either form of `compare`. The output is a standalone
 - Switch between all services and one service. Select a metric or a card to chart P95, P99, average latency, throughput, completion counts, errors, unsent requests or the percentage of planned requests that succeeded.
 - For staged traffic, select a load level to inspect each round. Each transfer stays with its scheduled stage, including responses that finish later. Stage RPS uses the scheduled stage duration. The overall rate includes the final drain.
 - Counts are summed across rounds. Rates and latency statistics use the median of the individual rounds. Latencies exclude rounds with no completed requests. The delta is candidate minus baseline. A zero baseline has no relative change.
-- Choose **Добавить отчёты** to open additional ScaleBench reports locally. Select a comparison from the dropdown. The history chart groups reports with the same project name, service and schedule. Verify the datasets and request mix before interpreting differences.
+- Choose **Добавить отчёты** to open additional ScaleBench reports locally. Select a comparison from the dropdown. The history chart groups reports with the same project name, service, schedule and concurrency limit. Older reports use the original limit of 32. Verify the datasets and request mix before interpreting differences.
 
 Failed or missed requests still produce a report and exit code 1. A setup failure or interruption prevents the final comparison.
 

@@ -119,9 +119,11 @@ class ComposeTest(unittest.TestCase):
     def test_compare_images_with_report(self):
         command = self.comparison()[:-2]
         report = self.stack.parent / "image.html"
-        output = self.check_run(command + ["--stages", "2:1,4:1", "--report", report], 0)
+        output = self.check_run(command + ["--stages", "2:1,4:1", "--concurrency", "128", "--report", report], 0)
+        self.assertEqual(output.count("HTTP pool: 6 slots (limit 128)"), 2)
         self.assertIn("HTML report:", output)
         data = self.report_data(report)
+        self.assertEqual(data["concurrency"], 128)
         self.assertEqual([x["b"]["summary"]["completed"] for x in data["rows"]], [6, 2, 4])
         self.assertEqual(data["project"], "dirty checkout")
 
@@ -147,7 +149,8 @@ class ComposeTest(unittest.TestCase):
 
     def test_stack_and_weighted_requests(self):
         output = self.check_run([BENCH, "run", "--compose", "examples/compose.yaml",
-                                 "--config", "examples/compose.json"], 0)
+                                 "--config", "examples/compose.json", "--concurrency", "64"], 0)
+        self.assertIn("HTTP pool: 64 slots (limit 64)", output)
         self.assert_clean(output)
         self.assertIn("Service web | completed 60 | failed 0 | unsent 0", output)
         self.assertIn("Service catalog | completed 40 | failed 0 | unsent 0", output)

@@ -19,7 +19,9 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
     const auto& traffic = opts.traffic;
     const auto plan = schedule(traffic);
     const int planned = static_cast<int>(plan.size());
-    HttpClient client(targets, traffic, std::min(32, planned));
+    const int pool_size = std::min(opts.concurrency, planned);
+    HttpClient client(targets, traffic, pool_size);
+    std::cout << "HTTP pool: " << pool_size << " slots (limit " << opts.concurrency << ")\n";
     const bool routed = !opts.services.empty();
     std::vector<std::vector<std::size_t>> replicas(opts.services.size());
     std::vector<std::size_t> cursor(opts.services.size());

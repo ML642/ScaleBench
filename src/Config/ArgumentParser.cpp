@@ -86,6 +86,7 @@ Options parse_arguments(int argc, char** argv) {
     bool fixed_rate = false;
     bool traffic_flags = false;
     bool rounds_set = false;
+    bool concurrency_set = false;
     std::string config;
     std::string image;
     for (int i = first_flag; i < argc; i += 2) {
@@ -93,6 +94,12 @@ Options parse_arguments(int argc, char** argv) {
         if (flag == "--config") {
             if (!config.empty() || value.empty()) throw std::invalid_argument("Expected one config file");
             config = value;
+            continue;
+        }
+        if (flag == "--concurrency") {
+            if (concurrency_set) throw std::invalid_argument("Expected one --concurrency value");
+            opts.concurrency = number(value, 4096);
+            concurrency_set = true;
             continue;
         }
         if (flag == "--compose") {
