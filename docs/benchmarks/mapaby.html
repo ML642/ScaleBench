@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
-<title>ScaleBench · Сравнение версий</title>
+<title>ScaleBench · Version comparison</title>
 <style>
 :root{color-scheme:light;--text:#142f3a;--sub:#546672;--line:#dce4e7;--a:#465fb0;--b:#007f6d;--paper:#fff}
 *{box-sizing:border-box}
@@ -83,37 +83,37 @@ footer{padding:16px 4px;font-size:13px;color:var(--sub);overflow-wrap:anywhere}
 <body>
 <header><nav>
 <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="6" height="10" x="1" y="16" rx="2" fill="#68b8cb"/><rect width="6" height="18" x="11" y="8" rx="2" fill="#6ad9bf"/><rect width="6" height="24" x="21" y="2" rx="2" fill="#e1fff6"/></svg>ScaleBench</div>
-<button id="add">＋ Добавить отчёты</button><input id="files" type="file" accept=".html,.htm" multiple hidden>
+<button id="add">＋ Add reports</button><input id="files" type="file" accept=".html,.htm" multiple hidden>
 </nav></header>
 <main>
-<noscript>Для просмотра графика включите JavaScript в браузере.</noscript>
+<noscript>Enable JavaScript to view the charts.</noscript>
 <div class="title">
 <div><h1 id="project"></h1><p id="subtitle"></p></div>
-<div class="legend"><div>А · Базовая версия<code id="base"></code></div><div>B · Новая версия<code id="candidate"></code></div></div>
+<div class="legend"><div>A · Baseline<code id="base"></code></div><div>B · Candidate<code id="candidate"></code></div></div>
 </div>
 <div class="filters">
-<label>Сравнение<select id="report"></select></label>
-<label>Сервис<select id="scope"></select></label>
-<label>Нагрузка на весь стек<select id="stage"></select></label>
+<label>Comparison<select id="report"></select></label>
+<label>Service<select id="scope"></select></label>
+<label>Stack load<select id="stage"></select></label>
 </div>
 <p role="alert" id="message"></p>
 <div class="cards" id="cards"></div>
 <section>
-<div class="heading"><h2 id="chartTitle"></h2><select id="metric" aria-label="Метрика графика"></select></div>
+<div class="heading"><h2 id="chartTitle"></h2><select id="metric" aria-label="Chart metric"></select></div>
 <p id="caption"></p>
 <div id="chart" aria-live="polite"></div>
 <p class="note" id="note"></p>
 </section>
 <section>
-<h2>Сводка по версиям</h2>
-<div class="scroll"><table><thead><tr><th>Метрика</th><th>А</th><th>B</th><th>Разница B − А</th><th>Изменение</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<h2>Version summary</h2>
+<div class="scroll"><table><thead><tr><th>Metric</th><th>A</th><th>B</th><th>Delta B − A</th><th>Change</th></tr></thead><tbody id="metrics"></tbody></table></div>
 </section>
 <section id="historySection" hidden>
 <h2 id="historyTitle"></h2>
-<p>Выбранная метрика для того же сервиса и плана нагрузки. Перед сравнением проверьте, что совпадают данные, маршруты и условия запуска.</p>
+<p>History shows the same service and schedule. Check that the data, routes and test conditions match before comparing results.</p>
 <div id="history"></div>
 </section>
-<footer>Все данные хранятся в этом файле. Можно открыть несколько отчётов ScaleBench через «Добавить отчёты». Загруженные файлы доступны до перезагрузки страницы.</footer>
+<footer>This report is self-contained. Use Add reports to open more files locally. Reloading the page clears the extra reports.</footer>
 </main>
 <script type="application/json" id="scalebench-data">{"base":"a2e32298e3cf020e1a45f621241a8d3771ce12c6","candidate":"842b197a33f34c3a302f5a96bfca0c54e9870fb8","format":"scalebench-1","project":"MapaBY","rows":[{"a":{"rounds":[{"average":91.08100882489558,"completed":2153,"failed":0,"p95":315.297,"p99":539.516,"throughput":132.70922948662803,"unsent":1247},{"average":313.3304120836563,"completed":1291,"failed":0,"p95":896.319,"p99":1201.44,"throughput":79.21664368604003,"unsent":2109},{"average":122.63204766311902,"completed":2161,"failed":0,"p95":358.65,"p99":454.58,"throughput":133.5821862605861,"unsent":1239}],"summary":{"average":122.63204766311902,"completed":5605,"failed":0,"p95":358.65,"p99":539.516,"throughput":132.70922948662803,"unsent":4595}},"b":{"rounds":[{"average":76.94634194457498,"completed":2129,"failed":0,"p95":375.473,"p99":553.751,"throughput":130.5618145989013,"unsent":1271},{"average":103.96902669789225,"completed":2135,"failed":0,"p95":362.636,"p99":614.655,"throughput":126.24650903951483,"unsent":1265},{"average":147.00386779661008,"completed":1770,"failed":0,"p95":506.757,"p99":701.559,"throughput":108.19892285922016,"unsent":1630}],"summary":{"average":103.96902669789225,"completed":6034,"failed":0,"p95":375.473,"p99":614.655,"throughput":126.24650903951483,"unsent":4166}},"service":"","stage":0},{"a":{"rounds":[{"average":15.0049,"completed":200,"failed":0,"p95":44.329,"p99":76.971,"throughput":50.0,"unsent":0},{"average":42.539514999999994,"completed":200,"failed":0,"p95":167.123,"p99":227.079,"throughput":50.0,"unsent":0},{"average":10.178615000000002,"completed":200,"failed":0,"p95":21.042,"p99":33.761,"throughput":50.0,"unsent":0}],"summary":{"average":15.0049,"completed":600,"failed":0,"p95":44.329,"p99":76.971,"throughput":50.0,"unsent":0}},"b":{"rounds":[{"average":8.254194999999996,"completed":200,"failed":0,"p95":13.378,"p99":14.647,"throughput":50.0,"unsent":0},{"average":15.603345,"completed":200,"failed":0,"p95":32.763,"p99":45.285,"throughput":50.0,"unsent":0},{"average":12.020424999999998,"completed":200,"failed":0,"p95":25.084,"p99":46.291,"throughput":50.0,"unsent":0}],"summary":{"average":12.020424999999998,"completed":600,"failed":0,"p95":25.084,"p99":45.285,"throughput":50.0,"unsent":0}},"service":"","stage":1},{"a":{"rounds":[{"average":10.837227499999997,"completed":400,"failed":0,"p95":23.467,"p99":33.846,"throughput":100.0,"unsent":0},{"average":388.4080261627907,"completed":344,"failed":0,"p95":936.915,"p99":1057.877,"throughput":86.0,"unsent":56},{"average":19.9063825,"completed":400,"failed":0,"p95":85.787,"p99":185.229,"throughput":100.0,"unsent":0}],"summary":{"average":19.9063825,"completed":1144,"failed":0,"p95":85.787,"p99":185.229,"throughput":100.0,"unsent":56}},"b":{"rounds":[{"average":19.51207249999999,"completed":400,"failed":0,"p95":107.534,"p99":201.837,"throughput":100.0,"unsent":0},{"average":100.87319499999995,"completed":400,"failed":0,"p95":365.634,"p99":438.971,"throughput":100.0,"unsent":0},{"average":13.587832499999998,"completed":400,"failed":0,"p95":30.921,"p99":40.725,"throughput":100.0,"unsent":0}],"summary":{"average":19.51207249999999,"completed":1200,"failed":0,"p95":107.534,"p99":201.837,"throughput":100.0,"unsent":0}},"service":"","stage":2},{"a":{"rounds":[{"average":70.8643019390582,"completed":722,"failed":0,"p95":376.784,"p99":643.232,"throughput":180.5,"unsent":78},{"average":503.8801445312501,"completed":256,"failed":0,"p95":1195.425,"p99":1423.584,"throughput":64.0,"unsent":544},{"average":166.76659577464793,"completed":710,"failed":0,"p95":417.192,"p99":530.708,"throughput":177.5,"unsent":90}],"summary":{"average":166.76659577464793,"completed":1688,"failed":0,"p95":417.192,"p99":643.232,"throughput":177.5,"unsent":712}},"b":{"rounds":[{"average":18.503259999999994,"completed":800,"failed":0,"p95":52.715,"p99":76.191,"throughput":200.0,"unsent":0},{"average":46.09047927461139,"completed":772,"failed":0,"p95":297.327,"p99":525.932,"throughput":193.0,"unsent":28},{"average":182.48229878048778,"completed":656,"failed":0,"p95":487.189,"p99":748.862,"throughput":164.0,"unsent":144}],"summary":{"average":46.09047927461139,"completed":2228,"failed":0,"p95":297.327,"p99":525.932,"throughput":193.0,"unsent":172}},"service":"","stage":3},{"a":{"rounds":[{"average":165.58064380264724,"completed":831,"failed":0,"p95":329.451,"p99":398.595,"throughput":207.75,"unsent":1169},{"average":271.68224236252547,"completed":491,"failed":0,"p95":571.71,"p99":681.754,"throughput":122.75,"unsent":1509},{"average":160.5232620446533,"completed":851,"failed":0,"p95":339.102,"p99":423.745,"throughput":212.75,"unsent":1149}],"summary":{"average":165.58064380264724,"completed":2173,"failed":0,"p95":339.102,"p99":423.745,"throughput":207.75,"unsent":3827}},"b":{"rounds":[{"average":191.44099588477366,"completed":729,"failed":0,"p95":488.633,"p99":600.467,"throughput":182.25,"unsent":1271},{"average":187.31595674967232,"completed":763,"failed":0,"p95":386.721,"p99":964.248,"throughput":190.75,"unsent":1237},{"average":258.07245136186776,"completed":514,"failed":0,"p95":589.083,"p99":684.105,"throughput":128.5,"unsent":1486}],"summary":{"average":191.44099588477366,"completed":2006,"failed":0,"p95":488.633,"p99":684.105,"throughput":182.25,"unsent":3994}},"service":"","stage":4},{"a":{"rounds":[{"average":113.76361744186057,"completed":1720,"failed":0,"p95":329.451,"p99":556.61,"throughput":106.01944947375766,"unsent":1000},{"average":390.1978133462285,"completed":1034,"failed":0,"p95":937.706,"p99":1256.115,"throughput":63.4469477702288,"unsent":1686},{"average":153.04073090277794,"completed":1728,"failed":0,"p95":375.984,"p99":463.113,"throughput":106.81629701910818,"unsent":992}],"summary":{"average":153.04073090277794,"completed":4482,"failed":0,"p95":375.984,"p99":556.61,"throughput":106.01944947375766,"unsent":3678}},"b":{"rounds":[{"average":95.9929459141682,"completed":1701,"failed":0,"p95":392.779,"p99":564.6,"throughput":104.31453575985489,"unsent":1019},{"average":129.8199947214076,"completed":1705,"failed":0,"p95":382.225,"p99":701.572,"throughput":100.81981166855869,"unsent":1015},{"average":183.28895553987286,"completed":1417,"failed":0,"p95":534.052,"p99":712.504,"throughput":86.62026762232485,"unsent":1303}],"summary":{"average":129.8199947214076,"completed":4823,"failed":0,"p95":392.779,"p99":701.572,"throughput":100.81981166855869,"unsent":3337}},"service":"api","stage":0},{"a":{"rounds":[{"average":18.51065,"completed":160,"failed":0,"p95":62.108,"p99":85.093,"throughput":40.0,"unsent":0},{"average":52.56876874999998,"completed":160,"failed":0,"p95":182.225,"p99":241.816,"throughput":40.0,"unsent":0},{"average":12.535112500000004,"completed":160,"failed":0,"p95":21.898,"p99":35.064,"throughput":40.0,"unsent":0}],"summary":{"average":18.51065,"completed":480,"failed":0,"p95":62.108,"p99":85.093,"throughput":40.0,"unsent":0}},"b":{"rounds":[{"average":10.181918749999996,"completed":160,"failed":0,"p95":13.898,"p99":14.967,"throughput":40.0,"unsent":0},{"average":19.217568749999998,"completed":160,"failed":0,"p95":34.548,"p99":55.371,"throughput":40.0,"unsent":0},{"average":14.816943749999997,"completed":160,"failed":0,"p95":25.545,"p99":51.439,"throughput":40.0,"unsent":0}],"summary":{"average":14.816943749999997,"completed":480,"failed":0,"p95":25.545,"p99":51.439,"throughput":40.0,"unsent":0}},"service":"api","stage":1},{"a":{"rounds":[{"average":13.382859374999999,"completed":320,"failed":0,"p95":24.203,"p99":39.704,"throughput":80.0,"unsent":0},{"average":483.7651018181818,"completed":275,"failed":0,"p95":963.341,"p99":1070.006,"throughput":68.75,"unsent":45},{"average":24.669065625,"completed":320,"failed":0,"p95":101.387,"p99":188.933,"throughput":80.0,"unsent":0}],"summary":{"average":24.669065625,"completed":915,"failed":0,"p95":101.387,"p99":188.933,"throughput":80.0,"unsent":45}},"b":{"rounds":[{"average":24.07070312499999,"completed":320,"failed":0,"p95":126.33,"p99":217.841,"throughput":80.0,"unsent":0},{"average":125.51705312499996,"completed":320,"failed":0,"p95":380.556,"p99":448.605,"throughput":80.0,"unsent":0},{"average":16.74469375,"completed":320,"failed":0,"p95":33.529,"p99":40.945,"throughput":80.0,"unsent":0}],"summary":{"average":24.07070312499999,"completed":960,"failed":0,"p95":126.33,"p99":217.841,"throughput":80.0,"unsent":0}},"service":"api","stage":2},{"a":{"rounds":[{"average":88.37550779896016,"completed":577,"failed":0,"p95":457.414,"p99":650.675,"throughput":144.25,"unsent":63},{"average":622.2130144927537,"completed":207,"failed":0,"p95":1228.357,"p99":1423.584,"throughput":51.75,"unsent":433},{"average":207.67772583479794,"completed":569,"failed":0,"p95":431.942,"p99":543.872,"throughput":142.25,"unsent":71}],"summary":{"average":207.67772583479794,"completed":1353,"failed":0,"p95":457.414,"p99":650.675,"throughput":142.25,"unsent":567}},"b":{"rounds":[{"average":22.827445312499993,"completed":640,"failed":0,"p95":57.454,"p99":78.953,"throughput":160.0,"unsent":0},{"average":57.150500807754426,"completed":619,"failed":0,"p95":378.954,"p99":541.563,"throughput":154.75,"unsent":21},{"average":227.67013333333333,"completed":525,"failed":0,"p95":518.54,"p99":759.705,"throughput":131.25,"unsent":115}],"summary":{"average":57.150500807754426,"completed":1784,"failed":0,"p95":378.954,"p99":541.563,"throughput":154.75,"unsent":136}},"service":"api","stage":3},{"a":{"rounds":[{"average":207.2949245852185,"completed":663,"failed":0,"p95":337.991,"p99":415.55,"throughput":165.75,"unsent":937},{"average":339.8470382653062,"completed":392,"failed":0,"p95":607.249,"p99":746.28,"throughput":98.0,"unsent":1208},{"average":200.86308983799702,"completed":679,"failed":0,"p95":351.615,"p99":431.334,"throughput":169.75,"unsent":921}],"summary":{"average":207.2949245852185,"completed":1734,"failed":0,"p95":351.615,"p99":431.334,"throughput":165.75,"unsent":3066}},"b":{"rounds":[{"average":239.83253700516352,"completed":581,"failed":0,"p95":516.587,"p99":618.92,"throughput":145.25,"unsent":1019},{"average":235.52254620462045,"completed":606,"failed":0,"p95":415.888,"p99":968.451,"throughput":151.5,"unsent":994},{"average":321.51606067961177,"completed":412,"failed":0,"p95":597.378,"p99":686.513,"throughput":103.0,"unsent":1188}],"summary":{"average":239.83253700516352,"completed":1599,"failed":0,"p95":516.587,"p99":686.513,"throughput":145.25,"unsent":3201}},"service":"api","stage":4},{"a":{"rounds":[{"average":0.9791916859122405,"completed":433,"failed":0,"p95":2.673,"p99":4.54,"throughput":26.689780012870386,"unsent":247},{"average":4.066237354085604,"completed":257,"failed":0,"p95":10.046,"p99":104.827,"throughput":15.769695915811221,"unsent":423},{"average":1.2782263279445722,"completed":433,"failed":0,"p95":3.995,"p99":6.335,"throughput":26.765889241477918,"unsent":247}],"summary":{"average":1.2782263279445722,"completed":1123,"failed":0,"p95":3.995,"p99":6.335,"throughput":26.689780012870386,"unsent":917}},"b":{"rounds":[{"average":1.249441588785047,"completed":428,"failed":0,"p95":4.383,"p99":8.929,"throughput":26.247278839046384,"unsent":252},{"average":1.4669325581395343,"completed":430,"failed":0,"p95":4.439,"p99":10.987,"throughput":25.42669737095615,"unsent":250},{"average":1.3495637393767703,"completed":353,"failed":0,"p95":3.912,"p99":8.259,"throughput":21.578655236895322,"unsent":327}],"summary":{"average":1.3495637393767703,"completed":1211,"failed":0,"p95":4.383,"p99":8.929,"throughput":25.42669737095615,"unsent":829}},"service":"web","stage":0},{"a":{"rounds":[{"average":0.9819000000000001,"completed":40,"failed":0,"p95":1.462,"p99":9.115,"throughput":10.0,"unsent":0},{"average":2.4224999999999994,"completed":40,"failed":0,"p95":6.22,"p99":13.561,"throughput":10.0,"unsent":0},{"average":0.7526249999999999,"completed":40,"failed":0,"p95":1.204,"p99":3.575,"throughput":10.0,"unsent":0}],"summary":{"average":0.9819000000000001,"completed":120,"failed":0,"p95":1.462,"p99":9.115,"throughput":10.0,"unsent":0}},"b":{"rounds":[{"average":0.5432999999999999,"completed":40,"failed":0,"p95":0.896,"p99":1.063,"throughput":10.0,"unsent":0},{"average":1.14645,"completed":40,"failed":0,"p95":1.786,"p99":5.492,"throughput":10.0,"unsent":0},{"average":0.83435,"completed":40,"failed":0,"p95":1.833,"p99":3.589,"throughput":10.0,"unsent":0}],"summary":{"average":0.83435,"completed":120,"failed":0,"p95":1.786,"p99":3.589,"throughput":10.0,"unsent":0}},"service":"web","stage":1},{"a":{"rounds":[{"average":0.6547000000000002,"completed":80,"failed":0,"p95":1.277,"p99":3.098,"throughput":20.0,"unsent":0},{"average":8.361710144927535,"completed":69,"failed":0,"p95":89.209,"p99":119.199,"throughput":17.25,"unsent":11},{"average":0.8556500000000001,"completed":80,"failed":0,"p95":1.621,"p99":3.995,"throughput":20.0,"unsent":0}],"summary":{"average":0.8556500000000001,"completed":229,"failed":0,"p95":1.621,"p99":3.995,"throughput":20.0,"unsent":11}},"b":{"rounds":[{"average":1.27755,"completed":80,"failed":0,"p95":1.863,"p99":31.041,"throughput":20.0,"unsent":0},{"average":2.2977625,"completed":80,"failed":0,"p95":9.123,"p99":17.421,"throughput":20.0,"unsent":0},{"average":0.9603875000000002,"completed":80,"failed":0,"p95":2.534,"p99":4.099,"throughput":20.0,"unsent":0}],"summary":{"average":1.27755,"completed":240,"failed":0,"p95":2.534,"p99":17.421,"throughput":20.0,"unsent":0}},"service":"web","stage":2},{"a":{"rounds":[{"average":1.1817793103448275,"completed":145,"failed":0,"p95":3.427,"p99":5.631,"throughput":36.25,"unsent":15},{"average":3.984142857142857,"completed":49,"failed":0,"p95":11.799,"p99":53.726,"throughput":12.25,"unsent":111},{"average":1.6713262411347523,"completed":141,"failed":0,"p95":4.961,"p99":9.279,"throughput":35.25,"unsent":19}],"summary":{"average":1.6713262411347523,"completed":335,"failed":0,"p95":4.961,"p99":9.279,"throughput":35.25,"unsent":145}},"b":{"rounds":[{"average":1.20651875,"completed":160,"failed":0,"p95":4.543,"p99":5.497,"throughput":40.0,"unsent":0},{"average":1.3443790849673207,"completed":153,"failed":0,"p95":3.296,"p99":5.698,"throughput":38.25,"unsent":7},{"average":1.3860152671755728,"completed":131,"failed":0,"p95":3.695,"p99":7.837,"throughput":32.75,"unsent":29}],"summary":{"average":1.3443790849673207,"completed":444,"failed":0,"p95":3.695,"p99":5.698,"throughput":38.25,"unsent":36}},"service":"web","stage":3},{"a":{"rounds":[{"average":0.9582142857142858,"completed":168,"failed":0,"p95":2.673,"p99":4.54,"throughput":42.0,"unsent":232},{"average":1.7771919191919192,"completed":99,"failed":0,"p95":5.508,"p99":9.174,"throughput":24.75,"unsent":301},{"average":1.2747558139534885,"completed":172,"failed":0,"p95":4.05,"p99":6.283,"throughput":43.0,"unsent":228}],"summary":{"average":1.2747558139534885,"completed":439,"failed":0,"p95":4.05,"p99":6.283,"throughput":42.0,"unsent":761}},"b":{"rounds":[{"average":1.4714999999999998,"completed":148,"failed":0,"p95":4.562,"p99":10.055,"throughput":37.0,"unsent":252},{"average":1.2446624203821661,"completed":157,"failed":0,"p95":4.223,"p99":6.582,"throughput":39.25,"unsent":243},{"average":1.8100294117647056,"completed":102,"failed":0,"p95":5.214,"p99":12.86,"throughput":25.5,"unsent":298}],"summary":{"average":1.4714999999999998,"completed":407,"failed":0,"p95":4.562,"p99":10.055,"throughput":37.0,"unsent":793}},"service":"web","stage":4}],"stages":[{"rps":50,"seconds":4},{"rps":100,"seconds":4},{"rps":200,"seconds":4},{"rps":500,"seconds":4}],"timestamp":1798567269}</script>
 <script>
@@ -121,13 +121,13 @@ footer{padding:16px 4px;font-size:13px;color:var(--sub);overflow-wrap:anywhere}
 const el = id => document.getElementById(id);
 const reports = [JSON.parse(el('scalebench-data').textContent)];
 const fields = {
-  p95:['P95','мс',-1], p99:['P99','мс',-1], average:['Среднее время','мс',-1],
-  throughput:['Пропускная способность','RPS',1], coverage:['Выполнение плана','%',1],
-  completed:['Завершено','',1], failed:['Ошибки','',-1], unsent:['Не отправлено','',-1]
+  p95:['P95','ms',-1], p99:['P99','ms',-1], average:['Mean latency','ms',-1],
+  throughput:['Throughput','RPS',1], coverage:['Plan served','%',1],
+  completed:['Completed','',1], failed:['Failed','',-1], unsent:['Unsent','',-1]
 };
-const longDate = time => new Date(time*1000).toLocaleString('ru-RU');
+const longDate = time => new Date(time*1000).toLocaleString('en-US');
 const sha = hash => hash.slice(0,8);
-const num = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
+const num = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 const fmt = x => x == null ? '—' : num.format(x);
 const signed = x => x == null ? '—' : (x>0?'+':'')+fmt(x);
 const delta = (a,b) => a==null || b==null ? null : b-a;
@@ -149,20 +149,20 @@ const text = (tag, content, cls='') => {
 };
 const options = (id, entries) => el(id).replaceChildren(...entries.map(([value,label])=>new Option(label,value)));
 function stageLabel(data,i){
-  if(!i && data.stages.length>1) return 'Весь тест';
+  if(!i && data.stages.length>1) return 'Entire test';
   const stage=data.stages[i?i-1:0];
-  return (i?i+' · ':'')+stage.rps+' RPS · '+stage.seconds+' с';
+  return (i?i+' · ':'')+stage.rps+' RPS · '+stage.seconds+' s';
 }
 function loadReport(){
   const data=current();
   document.title=data.project+' · ScaleBench';
   el('project').textContent=data.project;
-  el('subtitle').textContent=longDate(data.timestamp)+'  ·  Раундов на версию — '+data.rows[0].a.rounds.length;
+  el('subtitle').textContent=longDate(data.timestamp)+'  ·  Rounds per version — '+data.rows[0].a.rounds.length;
   for(const name of ['base','candidate']){
     el(name).textContent=sha(data[name]);
     el(name).title=data[name];
   }
-  options('scope',data.rows.filter(x=>!x.stage).map(x=>[x.service,x.service||'Все сервисы']));
+  options('scope',data.rows.filter(x=>!x.stage).map(x=>[x.service,x.service||'All services']));
   options('stage',data.rows.filter(x=>!x.service).map(x=>[x.stage,stageLabel(data,x.stage)]));
   render();
 }
@@ -205,34 +205,34 @@ function render(){
     }
     const tr=text('tr','');
     tr.append(text('td',label+(u?', '+u:'')),text('td',fmt(va)),text('td',fmt(vb)),
-              text('td',signed(delta(va,vb))+(k==='coverage'?' п.п.':'')),text('td',percent(va,vb),state(va,vb,k)));
+              text('td',signed(delta(va,vb))+(k==='coverage'?' pp':'')),text('td',percent(va,vb),state(va,vb,k)));
     el('metrics').append(tr);
   }
   const stages=data.rows.filter(x=>x.service===row.service && x.stage);
   const viewStages=!row.stage && stages.length>0;
   let groups;
   if(viewStages){
-    groups=stages.map(x=>({title:data.stages[x.stage-1].rps+' RPS',meta:'Этап '+x.stage+' · '+data.stages[x.stage-1].seconds+' с',
+    groups=stages.map(x=>({title:data.stages[x.stage-1].rps+' RPS',meta:'Stage '+x.stage+' · '+data.stages[x.stage-1].seconds+' s',
       a:metric(x.a.summary,key),b:metric(x.b.summary,key)}));
   } else {
-    groups=row.a.rounds.map((sample,i)=>({title:'Раунд '+(i+1),meta:i%2?'B → A':'A → B',
+    groups=row.a.rounds.map((sample,i)=>({title:'Round '+(i+1),meta:i%2?'B → A':'A → B',
       a:metric(sample,key),b:metric(row.b.rounds[i],key)}));
   }
   el('chartTitle').textContent=name+(unit?', '+unit:'');
-  el('caption').textContent=(viewStages?'По ступеням нагрузки. Выберите ступень, чтобы увидеть каждый раунд. ':'По раундам. ')+
-      'Справа показано изменение относительно A.';
+  el('caption').textContent=(viewStages?'By load stage. Select a stage to see individual rounds. ':'By round. ')+
+      'Changes on the right are relative to A.';
   plot('chart',groups,key);
-  el('note').textContent='Задержки и RPS в сводке — медианы по раундам, счётчики — суммы. Выполнение плана учитывает только успешные ответы. '+
-    (a.unsent+b.unsent?'Часть запросов не отправлена. Они исключены из задержек. ':'')+
-    (data.stages.length>1?'RPS ступени рассчитан по её плановой длительности. ':'')+
-    'Прочерк означает, что данных нет или базовое значение для процента равно нулю.';
+  el('note').textContent='The summary uses median latency and RPS across rounds and sums the request counts. Plan served counts only successful responses. '+
+    (a.unsent+b.unsent?'Latency excludes unsent requests. ':'')+
+    (data.stages.length>1?'Stage RPS uses the scheduled stage duration. ':'')+
+    'A dash indicates missing data or a zero baseline for a percentage change.';
   const history=reports.filter(r=>r.project===data.project && JSON.stringify(r.stages)===JSON.stringify(data.stages) && getRow(r))
     .sort((x,y)=>x.timestamp-y.timestamp);
   el('historySection').hidden=history.length<2;
-  el('historyTitle').textContent=['История',el('chartTitle').textContent,row.service||'Все сервисы',stageLabel(data,row.stage)].join(' · ');
+  el('historyTitle').textContent=['History',el('chartTitle').textContent,row.service||'All services',stageLabel(data,row.stage)].join(' · ');
   if(history.length>1) plot('history',history.map(r=>{
     const v=getRow(r);
-    return {title:sha(r.base)+' → '+sha(r.candidate),meta:longDate(r.timestamp)+' · Раундов — '+v.a.rounds.length,
+    return {title:sha(r.base)+' → '+sha(r.candidate),meta:longDate(r.timestamp)+' · Rounds — '+v.a.rounds.length,
       a:metric(v.a.summary,key),b:metric(v.b.summary,key)};
   }),key);
 }
@@ -275,7 +275,7 @@ el('files').onchange=async e=>{
     } catch { skipped++; }
   }
   e.target.value='';
-  el('message').textContent=skipped?'Не удалось прочитать отчётов ScaleBench — '+skipped:'';
+  el('message').textContent=skipped?'Unreadable ScaleBench reports — '+skipped:'';
   list(selected);
 };
 options('metric',Object.entries(fields).map(([k,[label]])=>[k,label]));

@@ -99,8 +99,8 @@ Endpoint parse_endpoints(const Json& config, Traffic& traffic, std::size_t servi
 
 void parse_services(const Json& services, Traffic& traffic, Options& options) {
     const bool compose = options.uses_compose();
-    if (options.mode != Mode::Run && !(options.mode == Mode::Compare && compose))
-        throw std::invalid_argument("Multiple services require run or compare --compose");
+    if (options.mode != Mode::Run && options.mode != Mode::Capacity && !(options.mode == Mode::Compare && compose))
+        throw std::invalid_argument("Multiple services require run, capacity or compare --compose");
     if (!services.is_array() || services.empty() || services.size() > 16)
         throw std::invalid_argument("Expected 1..16 entries in services");
     std::set<std::string> names;

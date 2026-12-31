@@ -12,6 +12,7 @@ namespace scalebench {
         Simulate,
         Import,
         Run,
+        Capacity,
         Compare,
         Optimize
     };
@@ -23,13 +24,25 @@ namespace scalebench {
         Endpoint readiness;
     };
 
+    struct CapacitySettings {
+        int start = 50;
+        int maximum = 1000;
+        int precision = 10;
+        int seconds = 5;
+        int p95_ms = 200;
+        double max_error_percent = 1;
+    };
+
     struct Options {
+        CapacitySettings capacity;
         std::vector<ServiceConfig> services;
         Mode mode = Mode::Run;
         std::string image;
         std::string compose_file;
         bool find_compose = false;
         bool discover_http = false;
+        // Only templates for automatically selected routes, never query values or credentials.
+        std::vector<std::string> route_templates;
         bool uses_compose() const { return find_compose || !compose_file.empty(); }
         int readiness_timeout = 15;
         std::string compose_service;

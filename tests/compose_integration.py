@@ -46,6 +46,36 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual(result.returncode, status, output)
         return output
 
+    def test_capacity_reuses_stack(self):
+        command = self.command()
+        command[1] = "capacity"
+        output = self.check_run(command + ["--start-rps", "5", "--max-rps", "10", "--duration", "1"], 0)
+        self.assert_clean(output)
+        self.assertEqual(output.count("Target 5 RPS"), 2, output)
+        self.assertEqual(output.count("Target 10 RPS"), 2, output)
+        self.assertIn("Sustainable target: at least 10 RPS", output)
+
+    def test_capacity_detects_pool_saturation(self):
+        slow_server = """from http.server import BaseHTTPRequestHandler, HTTPServer
+from time import sleep
+class Slow(BaseHTTPRequestHandler):
+    def do_GET(self):
+        sleep(0.035)
+        self.send_response(204)
+        self.end_headers()
+HTTPServer(('0.0.0.0', 8080), Slow).serve_forever()
+"""
+        self.service = {"image": "python:3.12-alpine", "expose": ["8080"],
+                        "command": ["python", "-c", slow_server]}
+        command = self.command()
+        command[1] = "capacity"
+        output = self.check_run(command + ["--max-rps", "50", "--concurrency", "1",
+                                           "--duration", "1", "--precision", "10"], 0)
+        self.assert_clean(output)
+        self.assertIn("POOL SATURATED", output)
+        self.assertIn("Increase --concurrency", output)
+        self.assertIn("Sustainable target: at least", output)
+
     def comparison(self):
         repo = self.stack.parent / "dirty checkout"
         repo.mkdir()
@@ -190,10 +220,12 @@ class ComposeTest(unittest.TestCase):
             self.assertAlmostEqual(overall[column]["summary"]["p95"], sum(x["p95"] for x in samples) / 2)
 
     def test_auto_compose_from_application_folder(self):
+        (self.stack.parent / "Dockerfile").write_text("FROM scalebench-demo:local\n")
+        (self.stack.parent / "openapi.json").write_text(Path("examples/http/openapi.json").read_text())
         self.stack.write_text(json.dumps({"services": {
             "web": {"image": "nginx:alpine", "ports": ["8080:80"],
                     "environment": {"API_URL": "http://api:8080/v1", "IGNORED": "http://external.invalid:9000"}},
-            "api": {"image": "scalebench-demo:local"},
+            "api": {"build": "."},
             "cache": {"image": "redis:7-alpine", "ports": ["6379"]},
             "worker": {"image": "redis:7-alpine", "restart": "on-failure",
                        "command": ["sh", "-c", "if ! test -f /tmp/once; then touch /tmp/once; exit 1; fi; sleep 90"]},
@@ -203,13 +235,47 @@ class ComposeTest(unittest.TestCase):
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output)
         self.assert_clean(output)
-        self.assertIn("Auto GET api:8080/ready", output)
+        self.assertIn("Readiness GET api:8080/ready", output)
+        self.assertIn("Auto GET api:8080/items", output)
+        self.assertNotIn("Auto GET api:8080/ready", output)
+        self.assertIn("10 RPS for 5 s -> 50 RPS for 5 s -> 100 RPS for 5 s -> 200 RPS for 5 s", output)
         self.assertIn("Auto GET web:80/", output)
         self.assertNotIn("Auto GET cache", output)
         self.assertRegex(output, r"Container .*worker.*CPU avg/peak")
         self.assertNotIn("external.invalid", output)
         for service in ("web", "api"):
-            self.assertIn(f"Service {service} | completed 25 | failed 0 | unsent 0", output)
+            self.assertIn(f"Service {service} | completed 900 | failed 0 | unsent 0", output)
+
+    def test_auto_fetches_live_spec_and_checks_sample(self):
+        site = self.stack.parent / "public"
+        (site / "products").mkdir(parents=True)
+        (site / "products/7").write_text("product")
+        (site / "health").write_text("ok")
+        (site / "swagger.json").write_text(json.dumps({
+            "swagger": "2.0", "paths": {
+                "/products/{id}": {"get": {"parameters": [
+                    {"in": "path", "name": "id", "example": 7},
+                    {"in": "query", "name": "page", "type": "integer", "required": True}]}},
+                "/missing": {"get": {}}, "/health": {"get": {}}, "/products": {"post": {}}
+            }
+        }))
+        self.stack.write_text(json.dumps({"services": {"api": {
+            "image": "nginx:alpine", "expose": ["80"],
+            "volumes": ["./public:/usr/share/nginx/html:ro"]}}}))
+        output = self.check_run([BENCH, "run", "--compose", self.stack, "--duration", "1"], 0)
+        self.assert_clean(output)
+        self.assertIn("Readiness GET api:80/health", output)
+        self.assertIn("Auto GET api:80/products/7?page=1", output)
+        self.assertEqual(output.count("Auto GET "), 1)
+        self.assertIn("Completed: 10  Successful: 10", output)
+
+    def test_auto_health_only_is_not_a_benchmark(self):
+        self.stack.write_text(json.dumps({"services": {"api": {
+            "image": "scalebench-demo:local", "expose": ["8080"]}}}))
+        output = self.check_run([BENCH, "run", "--compose", self.stack], 1)
+        self.assert_clean(output)
+        self.assertIn("No verified public GET routes", output)
+        self.assertNotIn("Combined load", output)
 
     def test_auto_compose_labels_and_port_selection(self):
         self.stack.write_text(json.dumps({"services": {
@@ -229,11 +295,21 @@ class ComposeTest(unittest.TestCase):
         output = self.check_run(command + ["--compose", "stack/compose.yaml", "--duration", "2",
                                            "--report", report], 0)
         self.assert_clean(output, 2)
-        self.assertEqual(output.count("Auto GET web:80/"), 2)
+        self.assertEqual(output.count("Readiness GET web:80/ready"), 2)
+        self.assertEqual(output.count("Auto GET web:80/\n"), 2)
+        self.assertNotIn("Auto GET web:80/ready", output)
         self.assertEqual(output.count("Auto GET static:80/"), 2)
         data = self.report_data(report)
         self.assertEqual([x["service"] for x in data["rows"]], ["", "static", "web"])
         self.assertEqual(data["rows"][0]["a"]["summary"]["completed"], 20)
+        page = report.read_text(encoding="utf-8")
+        self.assertIn('<html lang="en">', page)
+        self.assertIn("Measured routes", page)
+        self.assertIn("Add reports", page)
+        self.assertEqual([r["path"] for r in data["routes"]], ["/", "/"])
+        for route in data["routes"]:
+            self.assertEqual(route["a"]["completed"], 10)
+            self.assertEqual(route["b"]["completed"], 10)
 
     def test_auto_retries_failed_dependency_without_rebuilding(self):
         self.stack.write_text(json.dumps({"services": {

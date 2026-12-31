@@ -27,6 +27,7 @@ public:
     ~HttpClient();
     void wait_ready(std::size_t replica, const Endpoint& probe, const std::string& name,
                     const volatile std::sig_atomic_t& interrupted, int timeout);
+    static bool probe_get(const std::string& origin, const std::string& path, std::string* document = nullptr);
     static std::string discover_path(const std::string& origin, const std::string& name,
                                      const volatile std::sig_atomic_t& interrupted, int timeout);
     bool available() const { return !available_.empty(); }

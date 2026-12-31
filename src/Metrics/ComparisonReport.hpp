@@ -24,6 +24,7 @@ struct ComparisonRow {
 
 struct ComparisonDetails {
     std::vector<RegressionCheck> checks;
+    std::vector<ComparisonRow> routes;
     std::vector<Resources> baseline, candidate;
 };
 

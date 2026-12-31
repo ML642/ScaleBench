@@ -25,7 +25,7 @@ else()
 endif()
 
 find_package(nlohmann_json 3.10 REQUIRED)
-add_library(scenario src/Config/ArgumentParser.cpp src/Config/Scenario.cpp src/Config/NginxImport.cpp)
+add_library(scenario src/Config/RouteDiscovery.cpp src/Config/ArgumentParser.cpp src/Config/Scenario.cpp src/Config/NginxImport.cpp)
 target_link_libraries(scenario PUBLIC simulation PRIVATE nlohmann_json::nlohmann_json)
 
 add_executable(scalebench src/main.cpp)
@@ -88,6 +88,7 @@ add_executable(simulation_engine_tests
     tests/WorkloadGeneratorTest.cpp
     tests/StrategyTest.cpp
     tests/TrafficPlanTest.cpp
+    tests/RouteDiscoveryTest.cpp
     tests/ScenarioTest.cpp
     tests/NginxImportTest.cpp
 )

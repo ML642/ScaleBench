@@ -1,3 +1,4 @@
+#include "Benchmark/Capacity.hpp"
 #include "Config/ArgumentParser.hpp"
 #include "Config/Scenario.hpp"
 #include "Metrics/Regression.hpp"
@@ -68,6 +69,66 @@ Options parse(std::vector<std::string> arguments) {
     return parse_arguments(static_cast<int>(argv.size()), argv.data());
 }
 
+TEST(Capacity, ParsesDiscoveryAndOverrides) {
+    auto opts = parse({"sb", "capacity", "--duration", "3", "--max-rps", "20",
+                       "--max-error-rate", "0.5", "--concurrency", "17"});
+    EXPECT_EQ(opts.mode, Mode::Capacity);
+    EXPECT_TRUE(opts.find_compose && opts.discover_http);
+    EXPECT_EQ(opts.concurrency, 17);
+    EXPECT_EQ(opts.capacity.max_error_percent, 0.5);
+    EXPECT_EQ(opts.traffic.describe(), "20 RPS for 3 s");
+    EXPECT_THROW(parse({"sb", "capacity", "--precision", "0"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "capacity", "--rps", "5"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "capacity", "--max-error-rate", "nan"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "run", "--max-rps", "10"}), std::invalid_argument);
+}
+
+TEST(Capacity, RefinesBoundaryAndRequiresConfirmation) {
+    CapacitySettings limits;
+    limits.precision = 1;
+    int attempts = 0;
+    auto range = search_capacity(limits, [&](int rate) {
+        bool reject = rate > 100 || (rate == 100 && ++attempts == 2);
+        return CapacitySample{double(rate), 0, reject ? Verdict::Latency : Verdict::Pass};
+    });
+    EXPECT_EQ(attempts, 2);
+    EXPECT_EQ(range.confirmed, 99);
+    EXPECT_EQ(range.rejected, 100);
+}
+
+TEST(Capacity, HandlesBoundsAndInterruption) {
+    for (int threshold : {0, 1, 17, 256, 999, 1000}) {
+        auto range = search_capacity({}, [&](int rate) {
+            return CapacitySample{double(rate), 0, rate <= threshold ? Verdict::Pass : Verdict::Goodput};
+        });
+        EXPECT_LE(range.confirmed, threshold);
+        if (threshold == 1000) {
+            EXPECT_EQ(range.confirmed, threshold);
+            EXPECT_EQ(range.rejected, 0);
+        } else {
+            EXPECT_GT(range.rejected, threshold);
+            EXPECT_LE(range.rejected - range.confirmed, 10);
+            EXPECT_EQ(range.confirmed > 0, threshold > 0);
+        }
+    }
+    auto interrupted = search_capacity({}, [](int rate) {
+        return CapacitySample{double(rate), 0, rate == 50 ? Verdict::Pass : Verdict::Interrupted};
+    });
+    EXPECT_EQ(interrupted.confirmed, 0);
+}
+
+TEST(Capacity, ChecksSuccessfulThroughputLatencyAndPool) {
+    auto check = [](BenchmarkResult r, bool blocked = false) {
+        return assess_capacity({}, 100, r, blocked).verdict;
+    };
+    EXPECT_EQ(check({100, 1, 0, 100, 1, 200, 201}), Verdict::Pass);
+    EXPECT_EQ(check({100, 2, 0, 100, 1, 1, 1}), Verdict::ErrorRate);
+    EXPECT_EQ(check({100, 0, 0, 100, 1, 201, 202}), Verdict::Latency);
+    EXPECT_EQ(check({100, 0, 0, 98, 1, 1, 1}), Verdict::Goodput);
+    EXPECT_EQ(check({95, 0, 5, 95, 1, 1, 1}, true), Verdict::Pool);
+    EXPECT_EQ(check({}), Verdict::Empty);
+}
+
 TEST(Scenario, ConcurrencyAcrossHttpCommands) {
     EXPECT_EQ(parse({"sb", "run", "--image", "demo"}).concurrency, 32);
     EXPECT_EQ(parse({"sb", "run", "--image", "demo", "--concurrency", "1"}).concurrency, 1);
@@ -136,9 +197,13 @@ TEST(Scenario, AutomaticComposeNeedsNoScenario) {
     EXPECT_TRUE(local.find_compose && local.discover_http && local.monitor);
     EXPECT_EQ(local.readiness_timeout, 90);
     EXPECT_TRUE(local.traffic.endpoints.empty());
-    EXPECT_EQ(local.traffic.duration(), 5);
+    EXPECT_EQ(local.traffic.duration(), 20);
+    ASSERT_EQ(local.traffic.stages.size(), 4u);
+    EXPECT_EQ(local.traffic.stages.back().rps, 200);
+    EXPECT_EQ(parse({"sb", "run", "--duration", "3"}).traffic.duration(), 3);
     auto stack = parse({"sb", "run", "--compose", "stack.yaml", "--rps", "42"});
     EXPECT_TRUE(stack.discover_http);
+    EXPECT_EQ(stack.traffic.stages.size(), 1u);
     EXPECT_EQ(stack.traffic.stages.front().rps, 42);
     auto compare = parse({"sb", "compare", "a", "b", "--compose", "--stages", "10:1,20:2",
                           "--readiness-timeout", "150"});

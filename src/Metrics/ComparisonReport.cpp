@@ -37,6 +37,11 @@ void write_comparison_report(const Options& options, const std::string& baseline
                  {"concurrency", options.concurrency}, {"discovery", options.discover_http},
                  {"timestamp", duration_cast<seconds>(system_clock::now().time_since_epoch()).count()},
                  {"stages", Json::array()}, {"rows", Json::array()}};
+    for (std::size_t i = 0; i < details.routes.size(); ++i) {
+        const auto& row = details.routes[i];
+        data["routes"].push_back({{"service", row.service}, {"path", options.route_templates[i]},
+                                  {"a", metrics(row.baseline.summary)}, {"b", metrics(row.candidate.summary)}});
+    }
     for (const auto& check : details.checks)
         data["checks"].push_back({{"metric", check.metric}, {"limit", check.limit},
             {"change", check.change ? Json(*check.change) : Json(nullptr)}, {"passed", check.passed()}});

@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
-<title>ScaleBench · Сравнение версий</title>
+<title>ScaleBench · Version comparison</title>
 <style>
 :root{color-scheme:light;--text:#142f3a;--sub:#546672;--line:#dce4e7;--a:#465fb0;--b:#007f6d;--paper:#fff}
 *{box-sizing:border-box}
@@ -83,47 +83,52 @@ footer{padding:16px 4px;font-size:13px;color:var(--sub);overflow-wrap:anywhere}
 <body>
 <header><nav>
 <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="6" height="10" x="1" y="16" rx="2" fill="#68b8cb"/><rect width="6" height="18" x="11" y="8" rx="2" fill="#6ad9bf"/><rect width="6" height="24" x="21" y="2" rx="2" fill="#e1fff6"/></svg>ScaleBench</div>
-<button id="add">＋ Добавить отчёты</button><input id="files" type="file" accept=".html,.htm" multiple hidden>
+<button id="add">＋ Add reports</button><input id="files" type="file" accept=".html,.htm" multiple hidden>
 </nav></header>
 <main>
-<noscript>Для просмотра графика включите JavaScript в браузере.</noscript>
+<noscript>Enable JavaScript to view the charts.</noscript>
 <div class="title">
 <div><h1 id="project"></h1><p id="subtitle"></p></div>
-<div class="legend"><div>А · Базовая версия<code id="base"></code></div><div>B · Новая версия<code id="candidate"></code></div></div>
+<div class="legend"><div>A · Baseline<code id="base"></code></div><div>B · Candidate<code id="candidate"></code></div></div>
 </div>
 <div class="filters">
-<label>Сравнение<select id="report"></select></label>
-<label>Сервис<select id="scope"></select></label>
-<label>Нагрузка на весь стек<select id="stage"></select></label>
+<label>Comparison<select id="report"></select></label>
+<label>Service<select id="scope"></select></label>
+<label>Stack load<select id="stage"></select></label>
 </div>
 <p role="alert" id="message"></p>
 <div class="cards" id="cards"></div>
+<section id="routesSection" hidden>
+<h2>Measured routes</h2>
+<p>Totals cover all stages and rounds. Readiness and discovery requests are excluded.</p>
+<div class="scroll"><table><thead><tr><th>Service</th><th>GET</th><th>Completed A / B</th><th>Failed A / B</th><th>Unsent A / B</th><th>P95 A / B, ms</th></tr></thead><tbody id="routes"></tbody></table></div>
+</section>
 <section id="checksSection" hidden>
-<h2>Проверки CI за весь тест</h2>
-<div class="scroll"><table><thead><tr><th>Метрика</th><th>Допуск</th><th>Ухудшение</th><th>Результат</th></tr></thead><tbody id="checks"></tbody></table></div>
-<p class="note">Положительное значение означает рост задержки или снижение пропускной способности. При ошибках, пропущенных запросах или нулевой базе проверка не пройдена.</p>
+<h2>Overall CI checks</h2>
+<div class="scroll"><table><thead><tr><th>Metric</th><th>Threshold</th><th>Regression</th><th>Result</th></tr></thead><tbody id="checks"></tbody></table></div>
+<p class="note">A positive value means higher latency or lower throughput. Failed or unsent requests and zero baselines make a check inconclusive.</p>
 </section>
 <section>
-<div class="heading"><h2 id="chartTitle"></h2><select id="metric" aria-label="Метрика графика"></select></div>
+<div class="heading"><h2 id="chartTitle"></h2><select id="metric" aria-label="Chart metric"></select></div>
 <p id="caption"></p>
 <div id="chart" aria-live="polite"></div>
 <p class="note" id="note"></p>
 </section>
 <section>
-<h2>Сводка по версиям</h2>
-<div class="scroll"><table><thead><tr><th>Метрика</th><th>А</th><th>B</th><th>Разница B − А</th><th>Изменение</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<h2>Version summary</h2>
+<div class="scroll"><table><thead><tr><th>Metric</th><th>A</th><th>B</th><th>Delta B − A</th><th>Change</th></tr></thead><tbody id="metrics"></tbody></table></div>
 </section>
 <section id="resourcesSection" hidden>
-<h2>Ресурсы контейнеров за весь тест</h2>
-<div class="scroll"><table><thead><tr><th>Контейнер</th><th>Версия</th><th>Раунд</th><th>Замеры</th><th>CPU сред. / пик, %</th><th>RAM сред. / пик, МиБ</th></tr></thead><tbody id="resources"></tbody></table></div>
-<p class="note">Показаны все контейнеры, включая зависимости. 100% CPU соответствует одному ядру. Короткие пики между замерами могут быть пропущены.</p>
+<h2>Container usage across all stages</h2>
+<div class="scroll"><table><thead><tr><th>Container</th><th>Version</th><th>Round</th><th>Samples</th><th>CPU avg / peak, %</th><th>RAM avg / peak, MiB</th></tr></thead><tbody id="resources"></tbody></table></div>
+<p class="note">Includes dependencies. 100% CPU represents one core. Brief peaks between samples may be missed.</p>
 </section>
 <section id="historySection" hidden>
 <h2 id="historyTitle"></h2>
-<p>Выбранная метрика для того же сервиса и плана нагрузки. Перед сравнением проверьте, что совпадают данные, маршруты и условия запуска.</p>
+<p>History shows the same service and schedule. Check that the data, routes and test conditions match before comparing results.</p>
 <div id="history"></div>
 </section>
-<footer>Все данные хранятся в этом файле. Можно открыть несколько отчётов ScaleBench через «Добавить отчёты». Загруженные файлы доступны до перезагрузки страницы.</footer>
+<footer>This report is self-contained. Use Add reports to open more files locally. Reloading the page clears the extra reports.</footer>
 </main>
 <script type="application/json" id="scalebench-data">__SCALEBENCH_DATA__</script>
 <script>
@@ -131,13 +136,13 @@ footer{padding:16px 4px;font-size:13px;color:var(--sub);overflow-wrap:anywhere}
 const el = id => document.getElementById(id);
 const reports = [JSON.parse(el('scalebench-data').textContent)];
 const fields = {
-  p95:['P95','мс',-1], p99:['P99','мс',-1], average:['Среднее время','мс',-1],
-  throughput:['Пропускная способность','RPS',1], coverage:['Выполнение плана','%',1],
-  completed:['Завершено','',1], failed:['Ошибки','',-1], unsent:['Не отправлено','',-1]
+  p95:['P95','ms',-1], p99:['P99','ms',-1], average:['Mean latency','ms',-1],
+  throughput:['Throughput','RPS',1], coverage:['Plan served','%',1],
+  completed:['Completed','',1], failed:['Failed','',-1], unsent:['Unsent','',-1]
 };
-const longDate = time => new Date(time*1000).toLocaleString('ru-RU');
+const longDate = time => new Date(time*1000).toLocaleString('en-US');
 const sha = hash => hash.slice(0,8);
-const num = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
+const num = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 const fmt = x => x == null ? '—' : num.format(x);
 const signed = x => x == null ? '—' : (x>0?'+':'')+fmt(x);
 const delta = (a,b) => a==null || b==null ? null : b-a;
@@ -159,16 +164,24 @@ const text = (tag, content, cls='') => {
 };
 const options = (id, entries) => el(id).replaceChildren(...entries.map(([value,label])=>new Option(label,value)));
 function stageLabel(data,i){
-  if(!i && data.stages.length>1) return 'Весь тест';
+  if(!i && data.stages.length>1) return 'Entire test';
   const stage=data.stages[i?i-1:0];
-  return (i?i+' · ':'')+stage.rps+' RPS · '+stage.seconds+' с';
+  return (i?i+' · ':'')+stage.rps+' RPS · '+stage.seconds+' s';
 }
 function renderDiagnostics(data){
+  el('routesSection').hidden=!data.routes?.length;
+  el('routes').replaceChildren();
+  for(const r of data.routes||[]){
+    const tr=text('tr','');
+    const pair=k=>fmt(r.a[k])+' / '+fmt(r.b[k]);
+    tr.append(...[r.service,r.path,pair('completed'),pair('failed'),pair('unsent'),pair('p95')].map(v=>text('td',v)));
+    el('routes').append(tr);
+  }
   el('checksSection').hidden=!data.checks?.length;
   el('checks').replaceChildren();
   for(const c of data.checks||[]){
     const tr=text('tr','');
-    const status=c.change==null?'Недостаточно данных':c.passed?'Пройдена':'Регрессия';
+    const status=c.change==null?'Inconclusive':c.passed?'Passed':'Failed';
     tr.append(text('td',c.metric),text('td',fmt(c.limit)+'%'),text('td',c.change==null?'—':signed(c.change)+'%'),
       text('td',status,c.passed?'better':'worse'));
     el('checks').append(tr);
@@ -178,7 +191,7 @@ function renderDiagnostics(data){
   for(const version of ['A','B']){
     for(let i=1;i<=data.rows[0].a.rounds.length;i++){
       const rows=(data.resources||[]).filter(r=>r.version===version && r.round===i);
-      if(!rows.length) rows.push({container:'Нет замеров',samples:0});
+      if(!rows.length) rows.push({container:'No samples',samples:0});
       for(const r of rows){
         const tr=text('tr','');
         const pair=(a,b)=>r.samples?fmt(a)+' / '+fmt(b):'—';
@@ -194,14 +207,14 @@ function loadReport(){
   renderDiagnostics(data);
   document.title=data.project+' · ScaleBench';
   el('project').textContent=data.project;
-  el('subtitle').textContent=longDate(data.timestamp)+'  ·  Раундов на версию — '+data.rows[0].a.rounds.length+
-    '  ·  Лимит одновременных запросов — '+(data.concurrency ?? 32)+
-    (data.discovery?'  ·  Автопроверка HTTP (GET)':'');
+  el('subtitle').textContent=longDate(data.timestamp)+'  ·  Rounds per version — '+data.rows[0].a.rounds.length+
+    '  ·  Concurrency limit — '+(data.concurrency ?? 32)+
+    (data.discovery?'  ·  Automatic HTTP discovery (GET)':'');
   for(const name of ['base','candidate']){
     el(name).textContent=sha(data[name]);
     el(name).title=data[name];
   }
-  options('scope',data.rows.filter(x=>!x.stage).map(x=>[x.service,x.service||'Все сервисы']));
+  options('scope',data.rows.filter(x=>!x.stage).map(x=>[x.service,x.service||'All services']));
   options('stage',data.rows.filter(x=>!x.service).map(x=>[x.stage,stageLabel(data,x.stage)]));
   render();
 }
@@ -244,35 +257,36 @@ function render(){
     }
     const tr=text('tr','');
     tr.append(text('td',label+(u?', '+u:'')),text('td',fmt(va)),text('td',fmt(vb)),
-              text('td',signed(delta(va,vb))+(k==='coverage'?' п.п.':'')),text('td',percent(va,vb),state(va,vb,k)));
+              text('td',signed(delta(va,vb))+(k==='coverage'?' pp':'')),text('td',percent(va,vb),state(va,vb,k)));
     el('metrics').append(tr);
   }
   const stages=data.rows.filter(x=>x.service===row.service && x.stage);
   const viewStages=!row.stage && stages.length>0;
   let groups;
   if(viewStages){
-    groups=stages.map(x=>({title:data.stages[x.stage-1].rps+' RPS',meta:'Этап '+x.stage+' · '+data.stages[x.stage-1].seconds+' с',
+    groups=stages.map(x=>({title:data.stages[x.stage-1].rps+' RPS',meta:'Stage '+x.stage+' · '+data.stages[x.stage-1].seconds+' s',
       a:metric(x.a.summary,key),b:metric(x.b.summary,key)}));
   } else {
-    groups=row.a.rounds.map((sample,i)=>({title:'Раунд '+(i+1),meta:i%2?'B → A':'A → B',
+    groups=row.a.rounds.map((sample,i)=>({title:'Round '+(i+1),meta:i%2?'B → A':'A → B',
       a:metric(sample,key),b:metric(row.b.rounds[i],key)}));
   }
   el('chartTitle').textContent=name+(unit?', '+unit:'');
-  el('caption').textContent=(viewStages?'По ступеням нагрузки. Выберите ступень, чтобы увидеть каждый раунд. ':'По раундам. ')+
-      'Справа показано изменение относительно A.';
+  el('caption').textContent=(viewStages?'By load stage. Select a stage to see individual rounds. ':'By round. ')+
+      'Changes on the right are relative to A.';
   plot('chart',groups,key);
-  el('note').textContent='Задержки и RPS в сводке — медианы по раундам, счётчики — суммы. Выполнение плана учитывает только успешные ответы. '+
-    (a.unsent+b.unsent?'Часть запросов не отправлена. Они исключены из задержек. ':'')+
-    (data.stages.length>1?'RPS ступени рассчитан по её плановой длительности. ':'')+
-    'Прочерк означает, что данных нет или базовое значение для процента равно нулю.';
-  const history=reports.filter(r=>r.project===data.project && !!r.discovery===!!data.discovery && (r.concurrency ?? 32)===(data.concurrency ?? 32)
+  el('note').textContent='The summary uses median latency and RPS across rounds and sums the request counts. Plan served counts only successful responses. '+
+    (a.unsent+b.unsent?'Latency excludes unsent requests. ':'')+
+    (data.stages.length>1?'Stage RPS uses the scheduled stage duration. ':'')+
+    'A dash indicates missing data or a zero baseline for a percentage change.';
+  const routeList=r=>JSON.stringify((r.routes||[]).map(x=>[x.service,x.path]));
+  const history=reports.filter(r=>routeList(r)===routeList(data) && r.project===data.project && !!r.discovery===!!data.discovery && (r.concurrency ?? 32)===(data.concurrency ?? 32)
     && JSON.stringify(r.stages)===JSON.stringify(data.stages) && getRow(r))
     .sort((x,y)=>x.timestamp-y.timestamp);
   el('historySection').hidden=history.length<2;
-  el('historyTitle').textContent=['История',el('chartTitle').textContent,row.service||'Все сервисы',stageLabel(data,row.stage)].join(' · ');
+  el('historyTitle').textContent=['History',el('chartTitle').textContent,row.service||'All services',stageLabel(data,row.stage)].join(' · ');
   if(history.length>1) plot('history',history.map(r=>{
     const v=getRow(r);
-    return {title:sha(r.base)+' → '+sha(r.candidate),meta:longDate(r.timestamp)+' · Раундов — '+v.a.rounds.length,
+    return {title:sha(r.base)+' → '+sha(r.candidate),meta:longDate(r.timestamp)+' · Rounds — '+v.a.rounds.length,
       a:metric(v.a.summary,key),b:metric(v.b.summary,key)};
   }),key);
 }
@@ -298,6 +312,8 @@ function readData(source){
      !r.rows.every(x=>typeof x.service==='string' && Number.isInteger(x.stage) && x.stage>=0 && x.stage<=r.stages.length &&
        series(x.a) && series(x.b) && x.a.rounds.length===x.b.rounds.length)) throw Error();
   // Every filter combination must have a row before adding the report.
+  if(r.routes!==undefined && (!Array.isArray(r.routes) || !r.routes.every(x=>typeof x.service==='string' &&
+    typeof x.path==='string' && check(x.a) && check(x.b)))) throw Error();
   if(r.checks!==undefined && (!Array.isArray(r.checks) || !r.checks.every(c=>typeof c.metric==='string' &&
     Number.isFinite(c.limit) && (c.change===null || Number.isFinite(c.change)) && typeof c.passed==='boolean'))) throw Error();
   if(r.resources!==undefined && (!Array.isArray(r.resources) || !r.resources.every(s=>['A','B'].includes(s.version) &&
@@ -322,7 +338,7 @@ el('files').onchange=async e=>{
     } catch { skipped++; }
   }
   e.target.value='';
-  el('message').textContent=skipped?'Не удалось прочитать отчётов ScaleBench — '+skipped:'';
+  el('message').textContent=skipped?'Unreadable ScaleBench reports — '+skipped:'';
   list(selected);
 };
 options('metric',Object.entries(fields).map(([k,[label]])=>[k,label]));

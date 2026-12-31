@@ -1,4 +1,5 @@
 #include "Compose.hpp"
+#include "Config/RouteDiscovery.hpp"
 #include "Http/HttpClient.hpp"
 #include <algorithm>
 #include <chrono>
@@ -285,6 +286,96 @@ std::vector<HttpTarget> discover(const Json& rows, Routes& routes, std::vector<s
         if (!route.found) throw std::runtime_error("No running Compose container for " + name);
     return targets;
 }
+
+RouteCandidates candidates(const std::string& origin, const Json& definition, const std::string& file,
+                           std::map<std::filesystem::path, RouteCandidates>& cache,
+                           const volatile std::sig_atomic_t& interrupted) {
+    for (auto path : {"/openapi.json", "/swagger.json", "/v3/api-docs", "/api-docs", "/swagger/v1/swagger.json"}) {
+        if (interrupted) return {};
+        std::string body;
+        if (HttpClient::probe_get(origin, path, &body))
+            if (auto routes = openapi_routes(body)) return *routes;
+    }
+    namespace fs = std::filesystem;
+    if (!definition.contains("build")) return {};
+    std::error_code error;
+    const auto root = fs::canonical(file, error).parent_path();
+    if (error) return {};
+    const auto context = fs::canonical(root / definition.at("build").value("context", ""), error);
+    if (error) return {};
+    const auto relative = context.lexically_relative(root);
+    if (relative.empty() || *relative.begin() == "..") return {};
+    if (!cache.contains(context)) cache.emplace(context, source_routes(context));
+    return cache.at(context);
+}
+
+void choose_routes(Options& options, std::vector<HttpTarget>& targets, const Json& definitions,
+                   const std::string& file, const volatile std::sig_atomic_t& interrupted) {
+    std::vector<std::string> origins(options.services.size());
+    std::vector<bool> labelled;
+    for (const auto& target : targets) origins[target.service] = target.origin;
+    // Wait for upstream services before testing routes through a gateway.
+    for (std::size_t i = 0; i < options.services.size(); ++i) {
+        auto& service = options.services[i];
+        labelled.push_back(!service.readiness.path.empty());
+        if (!labelled.back()) {
+            std::cout << "Waiting for HTTP on " << service.name << ":" << service.port << std::endl;
+            service.readiness.path = HttpClient::discover_path(origins[i], service.name, interrupted,
+                                                               options.readiness_timeout);
+            if (interrupted) return;
+        }
+    }
+
+    std::map<std::filesystem::path, RouteCandidates> cache;
+    std::vector<ServiceConfig> selected;
+    std::vector<std::size_t> indices(options.services.size(), options.services.size());
+    std::vector<unsigned> counts;
+    for (std::size_t i = 0; i < options.services.size(); ++i) {
+        auto& service = options.services[i];
+        RouteCandidates valid;
+        if (labelled[i]) {
+            valid.emplace(service.readiness.path, "(Compose label)");
+        } else {
+            const auto paths = candidates(origins[i], definitions.at(service.name), file, cache, interrupted);
+            int attempts = 0;
+            for (const auto& [path, pattern] : paths) {
+                if (interrupted) return;
+                if (++attempts > 24 || valid.size() >= 8) break;
+                if (HttpClient::probe_get(origins[i], path)) valid.emplace(path, pattern);
+            }
+            if (valid.empty() && !interrupted &&
+                (service.readiness.path == "/" || HttpClient::probe_get(origins[i], "/"))) {
+                std::cout << "Warning: " << service.name << " has no verified API routes. Testing the homepage only.\n";
+                valid.emplace("/", "/");
+            }
+        }
+        if (valid.empty()) {
+            std::cout << "Warning: " << service.name << " has no verified public application GET. "
+                      << "Monitoring only. Set scalebench.path or use --config.\n";
+            continue;
+        }
+        if (service.readiness.path.empty()) service.readiness.path = valid.begin()->first;
+        indices[i] = selected.size();
+        service.readiness.service = selected.size();
+        for (const auto& [path, pattern] : valid) {
+            Endpoint endpoint{path};
+            endpoint.service = selected.size();
+            options.traffic.endpoints.push_back(std::move(endpoint));
+            options.route_templates.push_back(pattern);
+        }
+        counts.push_back(static_cast<unsigned>(valid.size()));
+        selected.push_back(service);
+    }
+    if (interrupted) return;
+    if (selected.empty())
+        throw std::invalid_argument("No verified public GET routes for load. Set scalebench.path or use --config.");
+    std::erase_if(targets, [&](const auto& t) { return indices[t.service] == options.services.size(); });
+    for (auto& target : targets) target.service = indices[target.service];
+    options.services = std::move(selected);
+    // 840 is divisible by all possible per-service route counts (1..8).
+    for (const auto count : counts)
+        options.traffic.weights.insert(options.traffic.weights.end(), count, 840 / count);
+}
 }
 
 std::string find_compose_file(const std::string& directory) {
@@ -428,24 +519,16 @@ std::vector<HttpTarget> ComposeProject::start(Options& options,
         if (interrupted) return {};
         auto targets = discover(rows, routes, containers_);
         if (options.discover_http) {
-            // Keep the first revision's routing and request mix for every subsequent trial.
-            for (std::size_t i = 0; i < options.services.size() && !interrupted; ++i) {
-                auto& service = options.services[i];
-                if (initial) {
-                    const auto first = std::ranges::find(targets, i, &HttpTarget::service);
-                    if (service.readiness.path.empty()) {
-                        std::cout << "Waiting for HTTP on " << service.name << ":" << service.port << std::endl;
-                        service.readiness.path = HttpClient::discover_path(first->origin, service.name, interrupted,
-                                                                          options.readiness_timeout);
-                        if (interrupted) return {};
-                    }
-                    service.readiness.service = i;
-                    options.traffic.endpoints.push_back(service.readiness);
-                    options.traffic.weights.push_back(1);
-                }
-                std::cout << "Auto GET " << service.name << ":" << service.port << service.readiness.path << '\n';
+            // Freeze the verified baseline workload across revisions and rounds.
+            if (initial) choose_routes(options, targets, merged.at("services"), file_, interrupted);
+            if (interrupted) return {};
+            for (const auto& service : options.services)
+                std::cout << "Readiness GET " << service.name << ":" << service.port << service.readiness.path << '\n';
+            for (const auto& endpoint : options.traffic.endpoints) {
+                const auto& service = options.services.at(endpoint.service);
+                std::cout << "Auto GET " << service.name << ":" << service.port << endpoint.path << '\n';
             }
-            std::cout << "Equal shares across HTTP services. Use --config to test application routes.\n";
+            std::cout << "Equal shares across selected services, then across their routes.\n";
         }
         return targets;
     } catch (const Json::exception&) {

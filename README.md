@@ -47,7 +47,9 @@ In the same terminal, change to your application folder. Use a trusted Compose s
 scalebench run
 ```
 
-ScaleBench finds the Compose file, starts the stack, waits for readiness, prints the selected GET paths and sends 10 requests per second for 5 seconds. CPU and RAM monitoring is on. At the end it removes the temporary project. For a nonstandard filename, use `scalebench run --compose infra/stack.yml`.
+ScaleBench starts the Compose stack and looks for public GET routes in OpenAPI or Swagger JSON and in local source files. It prints the routes that return 2xx. Readiness probes stay outside the measured workload. The default load is **10, 50, 100 and 200 RPS** for 5 seconds each, or 1,800 requests per version, with CPU and RAM monitoring. For a smaller run, use `scalebench run --rps 10 --duration 5`. At the end it removes the temporary project. For a nonstandard filename, use `scalebench run --compose infra/stack.yml`.
+
+To [estimate sustainable throughput](docs/cli.md#capacity), run `scalebench capacity` from the same folder. It increases the load up to 1,000 RPS by default. Use `scalebench capacity --max-rps 100` for a smaller test. Each rate must pass twice.
 
 To compare two commits from that folder, run the following command and open `results.html`.
 
@@ -55,7 +57,7 @@ To compare two commits from that folder, run the following command and open `res
 scalebench compare HEAD~1 HEAD --compose --report results.html
 ```
 
-The first run is a smoke test. A service that answers only on `/health` measures health checks. Use [Compose labels](docs/cli.md#automatic-compose-setup) to pick an application route or [a scenario](docs/scenarios.md) for weighted requests, writes and authentication. Bind mounts and external resources can still touch shared data.
+Automatic discovery skips services that answer only health checks. If only a homepage is available, the CLI warns before testing it. Check the printed routes and seed representative test data. A 2xx response can contain an empty result. Use [Compose labels](docs/cli.md#automatic-compose-setup) to pick an application route or [a scenario](docs/scenarios.md) for weighted requests, writes and authentication. Bind mounts and external resources can still touch shared data.
 
 ### Generate your first chart
 
@@ -138,9 +140,9 @@ Each `compare` command measures **one pair**. For the next release, reuse the pr
   --project Shop --report build/reports/shop-v1.1-v1.2.html
 ```
 
-1. Open either HTML file locally. Click **+** in the upper right to load the other report. The viewer uses Russian labels.
+1. Open either HTML file locally. Click **Add reports** in the upper right to load the other report.
 2. Select a comparison, service and metric. Choose a load stage to see individual rounds. A positive P95 change means version B took longer at the 95th percentile.
-3. Scroll to the history chart. It groups comparisons with the same project name, service, stage schedule, discovery mode and concurrency limit. Keep the routes, data and test conditions consistent.
+3. Scroll to the history chart. It groups comparisons with the same project name, service, stage schedule, discovery mode, automatic route templates and concurrency limit. Keep the routes, data and test conditions consistent.
 
 Use a different `--project` name for each application. The [report viewer](docs/cli.md#interactive-comparison-reports) can open several projects in one tab. Reloading the page clears the extra files from that view.
 

@@ -1,0 +1,8 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "ScaleBench demo reads", "version": "1.0" },
+  "paths": {
+    "/ready": { "get": { "responses": { "204": { "description": "Ready" } } } },
+    "/items": { "get": { "responses": { "204": { "description": "Available" } } } }
+  }
+}

@@ -1,4 +1,6 @@
 #include "BenchmarkRunner.hpp"
+#include "Capacity.hpp"
+#include <iomanip>
 #include "Docker/Compose.hpp"
 #include "Docker/Monitor.hpp"
 #include "Docker/Container.hpp"
@@ -22,7 +24,8 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
     const int planned = static_cast<int>(plan.size());
     const int pool_size = std::min(opts.concurrency, planned);
     HttpClient client(targets, traffic, pool_size);
-    std::cout << "HTTP pool: " << pool_size << " slots (limit " << opts.concurrency << ")\n";
+    if (opts.mode != Mode::Capacity)
+        std::cout << "HTTP pool: " << pool_size << " slots (limit " << opts.concurrency << ")\n";
     const bool routed = !opts.services.empty();
     std::vector<std::vector<std::size_t>> replicas(opts.services.size());
     std::vector<std::size_t> cursor(opts.services.size());
@@ -49,7 +52,7 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
     if (routed || opts.mode == Mode::Compare) {
         std::vector<int> planned_by_service(opts.services.size());
         std::vector<std::vector<int>> by_stage;
-        if (opts.mode == Mode::Compare && traffic.stages.size() > 1)
+        if ((opts.mode == Mode::Compare || opts.discover_http) && traffic.stages.size() > 1)
             by_stage.resize(traffic.stages.size(), std::vector<int>(opts.services.size() + 1));
         for (const auto& request : plan) {
             const auto service = traffic.endpoints[request.endpoint].service;
@@ -75,6 +78,7 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
     const auto start = Clock::now();
     const auto finish = start + std::chrono::seconds(traffic.duration());
     std::size_t next = 0;
+    bool blocked = false;
 
     while (!interrupted) {
         // Drain completions before choosing a replica, including failed transfers.
@@ -117,16 +121,23 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
         if (client.available() && now < finish) {
             timeout = std::clamp(std::chrono::ceil<std::chrono::milliseconds>(due - now), 0ms, 50ms);
         }
+        const bool full = !client.available() && next < plan.size();
         client.poll(timeout);
+        if (full && Clock::now() >= due) blocked = true;
     }
 
     const double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
-    Trial trial{report.finish(elapsed), std::move(counts), overlapping, {}, {}, monitor.finish()};
+    Trial trial{report.finish(elapsed), std::move(counts), overlapping, {}, {}, monitor.finish(), {}, blocked};
+    if (opts.mode == Mode::Capacity) return trial;
     if (!interrupted) {
         for (std::size_t i = 0; i < stage_reports.size(); ++i) {
             auto& results = trial.stages.emplace_back();
             for (auto& service : stage_reports[i])
                 results.push_back(service.finish(traffic.stages[i].seconds));
+            if (opts.mode == Mode::Run && traffic.stages[i].rps) {
+                std::cout << "Stage " << i + 1 << " | " << traffic.stages[i].rps << " RPS | ";
+                results.front().print();
+            }
         }
         for (std::size_t i = 0; i < service_reports.size(); ++i) {
             auto stats = service_reports[i].finish(elapsed);
@@ -140,6 +151,7 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
         }
         for (std::size_t i = 0; i < breakdown.size(); ++i) {
             const auto stats = breakdown[i].finish(elapsed);
+            if (opts.discover_http) trial.endpoints.push_back(stats);
             const auto& endpoint = traffic.endpoints[i];
             if (routed) std::cout << "  [" << opts.services[endpoint.service].name << "]";
             std::cout << "  " << endpoint.method << ' ' << endpoint.path << " | completed " << stats.completed
@@ -151,15 +163,14 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
     return trial;
 }
 
-Trial run_benchmark(const Options& options, const volatile std::sig_atomic_t& interrupted) {
-    auto strategy = make_strategy(Strategy::RoundRobin);
+template<class Result>
+static Result with_targets(const Options& options, const volatile std::sig_atomic_t& interrupted, auto measure) {
     if (options.uses_compose()) {
         auto run = options;
         ComposeProject project(run.find_compose ? find_compose_file(".") : run.compose_file);
         auto targets = project.start(run, interrupted);
         if (interrupted) return {};
-        std::cout << "Combined load | " << run.traffic.describe() << std::endl;
-        auto result = run_trial(targets, run, project.containers(), *strategy, interrupted);
+        auto result = measure(targets, run, project.containers());
         project.stop();
         return result;
     }
@@ -175,8 +186,7 @@ Trial run_benchmark(const Options& options, const volatile std::sig_atomic_t& in
             targets.push_back({container.url(service.port, ""), targets.size()});
             std::cout << service.name << " | " << service.image << " | " << targets.back().origin << '\n';
         }
-        std::cout << "Combined load | " << options.traffic.describe() << std::endl;
-        auto result = run_trial(targets, options, ids, *strategy, interrupted);
+        auto result = measure(targets, options, ids);
         for (auto& container : containers) container.remove();
         return result;
     }
@@ -188,11 +198,60 @@ Trial run_benchmark(const Options& options, const volatile std::sig_atomic_t& in
         std::cout << endpoints.front().method << ' ' << url << endpoints.front().path;
     else
         std::cout << url << " | " << endpoints.size() << " endpoints";
-    std::cout << " | " << options.traffic.describe() << std::endl;
-
-    auto result = run_trial({{url}}, options, {container.id()}, *strategy, interrupted);
+    std::cout << " | ";
+    auto result = measure({{url}}, options, {container.id()});
     container.remove();
     return result;
+}
+
+Trial run_benchmark(const Options& options, const volatile std::sig_atomic_t& interrupted) {
+    return with_targets<Trial>(options, interrupted, [&](const std::vector<HttpTarget>& targets,
+            const Options& run, const std::vector<std::string>& ids) {
+        if (!run.services.empty()) std::cout << "Combined load | ";
+        std::cout << run.traffic.describe() << std::endl;
+        auto strategy = make_strategy(Strategy::RoundRobin);
+        return run_trial(targets, run, ids, *strategy, interrupted);
+    });
+}
+
+bool run_capacity(const Options& options, const volatile std::sig_atomic_t& interrupted) {
+    return with_targets<bool>(options, interrupted, [&](const std::vector<HttpTarget>& targets,
+            Options run, const std::vector<std::string>& ids) {
+        const auto& limits = run.capacity;
+        std::cout << "Capacity | " << limits.seconds << " s per trial | concurrency " << run.concurrency
+                  << " | P95 <= " << limits.p95_ms << " ms | errors <= " << limits.max_error_percent
+                  << "% | successful RPS >= 99% of target" << std::endl;
+        Monitor monitor(run.monitor, ids);
+        run.monitor = false;
+        auto range = search_capacity(limits, [&](int rate) -> CapacitySample {
+            if (interrupted) return {0, 0, Verdict::Interrupted};
+            run.traffic.stages = {{rate, limits.seconds}};
+            auto strategy = make_strategy(Strategy::RoundRobin);
+            auto trial = run_trial(targets, run, ids, *strategy, interrupted);
+            if (interrupted) return {0, 0, Verdict::Interrupted};
+            const auto& r = trial.result;
+            auto sample = assess_capacity(limits, rate, r, trial.pool_blocked);
+            std::cout << std::fixed << std::setprecision(2) << "Target " << rate
+                      << " RPS | successful " << sample.successful_rps << " RPS | P95 " << r.p95
+                      << " ms | errors " << sample.errors << "% | unsent " << r.unsent
+                      << " | " << label(sample.verdict) << std::endl;
+            return sample;
+        });
+        monitor.finish();
+        if (interrupted) return false;
+        if (!range.confirmed) std::cout << "No sustainable rate confirmed.\n";
+        else {
+            std::cout << "Sustainable target: ";
+            if (!range.rejected || range.reason == Verdict::Pool) std::cout << "at least ";
+            std::cout << range.confirmed << " RPS | lower of two successful rates: "
+                      << range.goodput << " RPS\n";
+        }
+        if (!range.rejected) std::cout << "Reached --max-rps. Upper bound unknown.\n";
+        else std::cout << "Lowest rejected target: " << range.rejected << " RPS | " << label(range.reason) << '\n';
+        if (range.reason == Verdict::Pool)
+            std::cout << "Generator ran out of slots. Increase --concurrency to check the application limit.\n";
+        return range.confirmed > 0;
+    });
 }
 
 }

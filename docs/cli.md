@@ -54,8 +54,12 @@ With ScaleBench installed, run `scalebench run` from your app folder. For a Git 
 
 1. Supply the environment variables your app normally requires. Use disposable data. Compose resolves the services and their environment. Automatic mode builds the project with temporary names and loopback ports. If Compose fails because a dependency exited with an error, ScaleBench retries startup up to twice in the same project without rebuilding or recreating containers. Jobs required to complete successfully do not trigger retries. No measured traffic is replayed. External resources and bind mounts still point to the locations specified by the application.
 2. ScaleBench identifies HTTP ports from internal `http://service:port` references, `HTTP_PORT`, `PORT`, `SERVER_PORT`, a single TCP port in `ports` or `expose`, or port 80 for an unconfigured nginx or httpd image. It skips common databases, brokers and services with no identifiable HTTP port. Review the printed list.
-3. For each target it tries GET requests to `/`, `/health`, `/ready`, `/healthz`, `/api/health` and `/actuator/health` until one returns 2xx. Only the temporary local port is contacted. If no path succeeds, specify one with labels. In comparisons the baseline determines the ports, service names and paths for both versions.
-4. Requests are split equally across selected services. The default is 10 RPS for 5 seconds, with resource monitoring. Override the schedule with `--rps 50 --duration 20` or `--stages 10:5,50:10`. A successful health check measures availability. It does not exercise login, booking or other business logic.
+3. Readiness probes try GET on `/health`, `/ready`, `/healthz`, `/api/health`, `/actuator/health` and `/`. If none works, a verified application route can serve as the probe. Discovery and readiness requests stay outside the measured workload.
+4. ScaleBench checks for OpenAPI 3 or Swagger 2 JSON on the local port at `/openapi.json`, `/swagger.json`, `/v3/api-docs`, `/api-docs` and `/swagger/v1/swagger.json`. If no document is served, it looks for `openapi.json` or `swagger.json` in the local build context within the Compose directory. A valid document takes priority over source inference. Redirects and external schema references are not followed.
+5. Without a specification, ScaleBench looks for literal GET declarations in JavaScript, TypeScript and Python files. It recognizes common Express router mounts, controller query fields and simple FastAPI decorators. Dynamic routes, middleware and validation rules can prevent detection. It does not execute application files to discover routes.
+6. Only GET candidates returning 2xx on a local baseline target enter the schedule. The CLI tries up to 24 candidates and selects up to eight per service. It skips common technical and account actions and operations declaring authentication. It substitutes simple path and required query parameters using examples, defaults or synthetic IDs, dates and times. Use a disposable environment and verify that GET requests are read-only in your application. Seed representative data. A 2xx response alone does not guarantee useful data.
+7. A service with only readiness endpoints is monitored without measured traffic. If no application route qualifies but the homepage returns 2xx, the CLI warns before testing the homepage. If no service qualifies, the command stops with an explanation. The first revision determines the measured paths and parameters for the entire comparison.
+8. The default profile sends 10, 50, 100 and 200 RPS for 5 seconds each, split equally between selected services and then between their routes. Each trial schedules 1,800 requests. Use `--rps 10 --duration 5` for a light check, or `--stages 10:5,50:10` for your own schedule. Setting either constant-rate flag selects a single stage. Explicit JSON scenarios keep their own schedule.
 
 Optional labels in your Compose file take precedence over port and path detection. Choose a repeatable, read-only path. Paths appear in terminal output.
 
@@ -84,7 +88,7 @@ Pass `--config FILE` to replace discovery with an explicit scenario. This also r
 | `--rps` | `10` | 1–1000 scheduled starts per second across all replicas |
 | `--readiness-timeout` | 90 s for Compose, 15 s otherwise | 1–600 seconds for readiness waits, excluding builds |
 | `--monitor` | On in automatic Compose mode | Sample CPU and RAM for the containers in each trial |
-| `--concurrency` | `32` | 1–4096 simultaneous requests across all services and replicas. Works with `--config` |
+| `--concurrency` | `32` (`128` for capacity) | 1–4096 simultaneous requests across all services and replicas. Works with `--config` |
 | `--duration` | `5` | 1–300 whole seconds per trial. Use `10`, without a unit suffix |
 
 Choose an endpoint you can call repeatedly. Use [JSON scenarios](scenarios.md) with `--config FILE` for custom methods, headers and bodies. The client sends plain HTTP requests, does not follow redirects and accepts only 2xx responses. Use Compose to configure volumes, environment variables and a test database.
@@ -117,7 +121,7 @@ For each container, the CLI prints the sample count, mean and highest observed C
 
 1. Docker starts the container. Pulling or building an image can take longer than the actual test.
 2. Before timing, ScaleBench probes the first GET endpoint or the configured `readiness_path` on each replica until it gets a 2xx response. It retries about every 200 ms up to the per-replica readiness timeout. For stacks with restart policies, ScaleBench also checks container states before starting the probes. These requests appear in server logs but stay out of the report.
-3. The client schedules requests for the specified duration. The pool has one slot per planned request up to the `--concurrency` limit (default 32). Increasing the limit allows more requests in flight without changing the scheduled RPS. Each request has a two-second timeout.
+3. The client schedules requests for the specified duration. The pool has one slot per planned request up to the `--concurrency` limit (default 32, or 128 for capacity). Increasing the limit allows more requests in flight without changing the scheduled RPS. Each request has a two-second timeout.
 4. At the deadline the client stops starting requests, waits for outstanding transfers, prints results and cleans up. For `optimize`, containers stay up between trials.
 
 ### Read the counts before comparing latency
@@ -140,6 +144,32 @@ Here, 490 transfers finished. Seven of those failed, and ten never started. Do n
 | Average, P95, P99 | Elapsed milliseconds for all completed transfers. Percentiles use nearest rank |
 
 A quick HTTP 500 can lower the average. Check failures and unsent requests before treating a smaller latency as an improvement. If `Unsent` is high, try a lower RPS and check CPU usage and try a higher `--concurrency` value.
+
+## Capacity
+
+Run `scalebench capacity` in a Compose project to estimate the highest combined request rate the selected endpoints can sustain. ScaleBench starts the stack once, discovers routes once and keeps the same containers for every trial. Use disposable test data. Writes in an explicit scenario repeat across trials.
+
+```sh
+"$bench" capacity --compose examples/compose.yaml --max-rps 200
+"$bench" capacity --image nginx:alpine --start-rps 100 --max-rps 800 --precision 5
+"$bench" capacity --compose examples/compose.yaml --config examples/compose.json --duration 15 --p95-ms 150 --max-error-rate 0.5
+```
+
+The first probe targets 50 RPS or the configured maximum, whichever is smaller. Each passing probe runs a second time for confirmation. ScaleBench doubles the target until a trial fails or the ceiling passes twice. After a failure it bisects the gap between the confirmed and rejected rates, searching down to 1 RPS if necessary.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--start-rps` | 50 | Initial target, 1–1000 |
+| `--max-rps` | 1000 | Highest allowed target, 1–1000 |
+| `--precision` | 10 | Stop when the gap above a confirmed target is at most this many RPS, 1–1000 |
+| `--duration` | 5 | Seconds per trial, 1–300 |
+| `--p95-ms` | 200 | Maximum aggregate P95 latency in milliseconds, 1–60000 |
+| `--max-error-rate` | 1 | Maximum percentage of completed requests that failed, 0–100 |
+| `--concurrency` | 128 | Shared in-flight limit, 1–4096 |
+
+Both trials must meet the latency and error limits and deliver **at least 99% of the target as successful RPS**. Successful RPS counts only successful responses and includes time spent draining outstanding requests. Raising the error limit leaves the 99% requirement in place. The summary shows the confirmed target and the lower successful RPS of the two trials. Reaching the ceiling establishes a lower bound. If the pool fills and requests go unsent, try increasing `--concurrency` before drawing conclusions about application capacity.
+
+Results depend on the route mix, dataset, host and trial duration. A slow route can be hidden by aggregate percentiles. Use longer trials to check stability. Monitoring covers the entire search. A JSON scenario supplies targets and the request mix, while capacity replaces its schedule, including duration. Omit `--rps` and `--stages`.
 
 ## Compare
 
@@ -177,12 +207,12 @@ Use disposable data. External resources, bind mounts, inherited environment vari
 
 ### Interactive comparison reports
 
-Add `--report FILE.html` to either form of `compare`. The output is a standalone HTML file with Russian controls. `--project NAME` sets its display name and defaults to the repository folder name. Choose a separate filename for each comparison. The report contains commit IDs, project and service names, timing settings and metrics. It omits HTTP paths, bodies, headers and the resolved Compose environment.
+Add `--report FILE.html` to either form of `compare`. The output is a standalone HTML file with English controls. `--project NAME` sets its display name and defaults to the repository folder name. Choose a separate filename for each comparison. The report contains commit IDs, project and service names, timing settings and metrics. Automatic comparisons include a table of route templates, counts and P95 across all stages. The report omits generated parameter values, explicit scenario and label paths, bodies, headers and the resolved Compose environment.
 
 - Switch between all services and one service. Select a metric or a card to chart P95, P99, average latency, throughput, completion counts, errors, unsent requests or the percentage of planned requests that succeeded.
 - For staged traffic, select a load level to inspect each round. Each transfer stays with its scheduled stage, including responses that finish later. Stage RPS uses the scheduled stage duration. The overall rate includes the final drain.
 - Counts are summed across rounds. Rates and latency statistics use the median of the individual rounds. Latencies exclude rounds with no completed requests. The delta is candidate minus baseline. A zero baseline has no relative change.
-- Choose **Добавить отчёты** to open additional ScaleBench reports locally. Select a comparison from the dropdown. The history chart groups reports with the same project name, service, schedule, discovery mode and concurrency limit. Older reports use the original limit of 32. Verify the datasets and request mix before interpreting differences.
+- Choose **Add reports** to open additional ScaleBench reports locally. Select a comparison from the dropdown. The history chart groups reports with the same project name, service, schedule, discovery mode, automatic route templates and concurrency limit. Older reports use the original limit of 32. Verify the datasets and request mix before interpreting differences.
 
 Failed or missed requests still produce a report and exit code 1. A setup failure or interruption prevents the final comparison.
 
@@ -249,8 +279,8 @@ With no arguments the CLI also runs the simulator. It accepts no extra flags. Se
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Run or comparison completed without failed or unsent requests and passed any configured checks. For optimization, at least one strategy qualified, even if there was no winner |
-| 1 | Invalid arguments, setup error, failed or missed requests in `run` or `compare`, a failed or inconclusive regression check, or no qualifying strategy in `optimize` |
+| 0 | Capacity confirmed a positive rate, even if higher rates failed. Run or comparison completed without failed or unsent requests and passed any configured checks. For optimization, at least one strategy qualified, even if there was no winner |
+| 1 | No rate confirmed in `capacity`, invalid arguments, setup error, failed or missed requests in `run` or `compare`, a failed or inconclusive regression check, or no qualifying strategy in `optimize` |
 | 130 | The HTTP runner handled an interruption such as Ctrl+C |
 
 See [regression checks in CI](#regression-checks-in-ci) for optional performance thresholds.

@@ -122,6 +122,24 @@ void HttpClient::wait_ready(std::size_t replica, const Endpoint& endpoint, const
     }
 }
 
+bool HttpClient::probe_get(const std::string& origin, const std::string& path, std::string* document) {
+    (void)runtime();
+    auto probe = request();
+    if (curl_easy_setopt(probe.get(), CURLOPT_URL, (origin + path).c_str())) return false;
+    if (document) {
+        document->clear();
+        auto collect = +[](char* data, size_t size, size_t count, void* context) -> size_t {
+            auto& content = *static_cast<std::string*>(context);
+            if (size * count > 1024 * 1024 - content.size()) return 0;
+            try { content.append(data, size * count); } catch (...) { return 0; }
+            return size * count;
+        };
+        if (curl_easy_setopt(probe.get(), CURLOPT_WRITEFUNCTION, collect) ||
+            curl_easy_setopt(probe.get(), CURLOPT_WRITEDATA, document)) return false;
+    }
+    return curl_easy_perform(probe.get()) == CURLE_OK && status(probe.get()) / 100 == 2;
+}
+
 std::string HttpClient::discover_path(const std::string& origin, const std::string& name,
                                       const volatile std::sig_atomic_t& interrupted, int timeout) {
     (void)runtime();
@@ -129,7 +147,7 @@ std::string HttpClient::discover_path(const std::string& origin, const std::stri
     const auto deadline = Clock::now() + std::chrono::seconds(timeout);
     while (!interrupted) {
         bool retry = false;
-        for (auto path : {"/", "/health", "/ready", "/healthz", "/api/health", "/actuator/health"}) {
+        for (auto path : {"/health", "/ready", "/healthz", "/api/health", "/actuator/health", "/"}) {
             if (interrupted) return {};
             if (curl_easy_setopt(probe.get(), CURLOPT_URL, (origin + path).c_str()))
                 throw std::runtime_error("Cannot configure HTTP discovery");
@@ -141,7 +159,8 @@ std::string HttpClient::discover_path(const std::string& origin, const std::stri
             if (code / 100 == 2) return path;
             if (code >= 500 || code == 429) retry = true;
         }
-        if (!retry || Clock::now() >= deadline)
+        if (!retry) return {}; // An HTTP server may expose only application routes.
+        if (Clock::now() >= deadline)
             throw std::runtime_error("No ready HTTP GET for " + name +
                 ". Set scalebench.path or scalebench.enabled=false in Compose labels, or use --config.");
         std::this_thread::sleep_for(500ms);

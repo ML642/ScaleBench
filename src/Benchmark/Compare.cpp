@@ -127,6 +127,11 @@ bool report_results(const Options& options, const std::string& base, const std::
             for (const auto& trial : before) details.baseline.push_back(trial.resources);
             for (const auto& trial : after) details.candidate.push_back(trial.resources);
         }
+        for (std::size_t i = 0; i < options.route_templates.size(); ++i) {
+            const auto& service = options.services.at(options.traffic.endpoints[i].service);
+            auto select = [i](const Trial& trial) { return trial.endpoints.at(i); };
+            details.routes.push_back({service.name, 0, summarize(before, select), summarize(after, select)});
+        }
         write_comparison_report(options, base, candidate, rows, details);
     }
     return passed;

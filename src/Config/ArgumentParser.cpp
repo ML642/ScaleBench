@@ -75,6 +75,9 @@ Options parse_arguments(int argc, char** argv) {
         opts.baseline = argv[2];
         opts.candidate = argv[3];
         first_flag = 4;
+    } else if (command == "capacity") {
+        opts.mode = Mode::Capacity;
+        opts.concurrency = 128;
     } else if (command == "optimize") {
         opts.mode = Mode::Optimize;
     } else if (command != "run") {
@@ -101,7 +104,7 @@ Options parse_arguments(int argc, char** argv) {
         }
         if (flag == "--compose") {
             if (opts.mode == Mode::Optimize || opts.uses_compose())
-                throw std::invalid_argument("Expected one --compose [FILE] with run or compare");
+                throw std::invalid_argument("Expected one --compose [FILE] with run, capacity or compare");
             if (i + 1 == argc || std::string_view(argv[i + 1]).starts_with("--")) opts.find_compose = true;
             else {
                 opts.compose_file = argv[++i];
@@ -112,6 +115,24 @@ Options parse_arguments(int argc, char** argv) {
         }
         if (++i == argc) throw std::invalid_argument("Missing option value for " + std::string(flag));
         std::string_view value = argv[i];
+        if (opts.mode == Mode::Capacity) {
+            auto& search = opts.capacity;
+            if (flag == "--start-rps") { search.start = number(value, 1000); continue; }
+            if (flag == "--max-rps") { search.maximum = number(value, 1000); continue; }
+            if (flag == "--precision") { search.precision = number(value, 1000); continue; }
+            if (flag == "--duration") { search.seconds = number(value, 300); continue; }
+            if (flag == "--p95-ms") { search.p95_ms = number(value, 60000); continue; }
+            if (flag == "--max-error-rate") {
+                const auto end = value.data() + value.size();
+                auto [ptr, error] = std::from_chars(value.data(), end, search.max_error_percent);
+                if (error != std::errc{} || ptr != end || !std::isfinite(search.max_error_percent) ||
+                    search.max_error_percent < 0 || search.max_error_percent > 100)
+                    throw std::invalid_argument("Expected --max-error-rate in 0..100 percent");
+                continue;
+            }
+            if (flag == "--rps" || flag == "--stages")
+                throw std::invalid_argument("Use --start-rps and --max-rps with capacity");
+        }
         if (opts.mode == Mode::Compare && (flag == "--fail-on-p95-regression" ||
             flag == "--fail-on-p99-regression" || flag == "--fail-on-throughput-regression")) {
             auto& limit = flag == "--fail-on-p95-regression" ? opts.p95_regression :
@@ -200,7 +221,7 @@ Options parse_arguments(int argc, char** argv) {
         }
         else throw std::invalid_argument("Unknown option: " + std::string(flag));
     }
-    if (opts.mode == Mode::Run && !opts.uses_compose() && image.empty() && config.empty())
+    if ((opts.mode == Mode::Run || opts.mode == Mode::Capacity) && !opts.uses_compose() && image.empty() && config.empty())
         opts.find_compose = true;
     if (opts.uses_compose()) {
         if (!image.empty()) throw std::invalid_argument("Omit --image with Compose");
@@ -210,6 +231,8 @@ Options parse_arguments(int argc, char** argv) {
             if (port_set || !traffic.endpoints.empty() || !traffic.weights.empty())
                 throw std::invalid_argument("Use --config for per-service paths, weights and ports with Compose");
             opts.monitor = true;
+            if (opts.mode != Mode::Capacity && traffic.stages.empty() && !fixed_rate)
+                traffic.stages = {{10, 5}, {50, 5}, {100, 5}, {200, 5}};
         }
     }
     if (opts.mode == Mode::Compare) {
@@ -263,6 +286,10 @@ Options parse_arguments(int argc, char** argv) {
     if (traffic.weights.size() != traffic.endpoints.size())
         throw std::invalid_argument("Expected one --endpoint-weights value per --endpoint");
 
+    if (opts.mode == Mode::Capacity) {
+        opts.capacity.start = std::min(opts.capacity.start, opts.capacity.maximum);
+        traffic.stages = {{opts.capacity.start, opts.capacity.seconds}};
+    }
     if (traffic.stages.empty()) traffic.stages.push_back(constant);
     else if (fixed_rate) throw std::invalid_argument("Use --stages without --rps or --duration");
     if (std::ranges::none_of(traffic.stages, [](Stage stage) { return stage.rps > 0; }))
