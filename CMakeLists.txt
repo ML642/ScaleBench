@@ -30,6 +30,7 @@ target_link_libraries(scenario PUBLIC simulation PRIVATE nlohmann_json::nlohmann
 
 add_executable(scalebench src/main.cpp)
 target_link_libraries(scalebench PRIVATE scenario)
+install(TARGETS scalebench RUNTIME DESTINATION bin)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(CURL 7.66 QUIET)
@@ -63,7 +64,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 endif()
 
-enable_testing()
+include(CTest)
+if(NOT BUILD_TESTING)
+    return()
+endif()
 add_executable(queue_tests tests/event_queue_test.cpp)
 target_link_libraries(queue_tests PRIVATE simulation)
 add_test(NAME event_queue COMMAND queue_tests)
@@ -75,6 +79,8 @@ FetchContent_Declare(
     URL https://github.com/google/googletest/archive/refs/tags/v1.14.0.zip
 )
 
+# Installing the CLI must not install test libraries or their headers.
+set(INSTALL_GTEST OFF CACHE BOOL "Install GoogleTest" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 add_executable(simulation_engine_tests

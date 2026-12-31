@@ -1,4 +1,9 @@
 #include "Compose.hpp"
+#include "Http/HttpClient.hpp"
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <thread>
 #include "System/Command.hpp"
 
 #include <nlohmann/json.hpp>
@@ -24,6 +29,13 @@ struct Route {
 };
 using Routes = std::map<std::string, Route>;
 
+int parse_port(std::string_view value) {
+    int result = 0;
+    const auto end = value.data() + value.size();
+    const auto [ptr, error] = std::from_chars(value.data(), end, result);
+    return error == std::errc{} && ptr == end && result > 0 && result <= 65535 ? result : 0;
+}
+
 int target_port(const Json& definition, const ServiceConfig& service) {
     if (service.port) return service.port;
 
@@ -39,15 +51,96 @@ int target_port(const Json& definition, const ServiceConfig& service) {
             std::string_view value = item.get_ref<const std::string&>();
             if (value.ends_with("/udp") || value.ends_with("/sctp")) continue;
             if (value.ends_with("/tcp")) value.remove_suffix(4);
-            int port = 0;
-            const auto end = value.data() + value.size();
-            const auto [ptr, error] = std::from_chars(value.data(), end, port);
-            if (error != std::errc{} || ptr != end) throw ambiguous;
+            const int port = parse_port(value);
+            if (!port) throw ambiguous;
             ports.insert(port);
         }
     }
     if (ports.size() != 1 || *ports.begin() < 1 || *ports.begin() > 65535) throw ambiguous;
     return *ports.begin();
+}
+
+// Only infer ports from links to services in this project. Never contact an
+// address from the environment, or echo an environment value in diagnostics.
+std::map<std::string, std::set<int>> http_links(const Json& definitions) {
+    std::map<std::string, std::set<int>> links;
+    for (const auto& service : definitions) {
+        if (!service.contains("environment")) continue;
+        for (const auto& entry : service.at("environment")) {
+            if (!entry.is_string()) continue;
+            std::string_view url = entry.get_ref<const std::string&>();
+            if (!url.starts_with("http://")) continue;
+            url.remove_prefix(7);
+            const auto host = url.substr(0, url.find_first_of("/?#"));
+            const auto colon = host.find(':');
+            const std::string name(host.substr(0, colon));
+            if (!definitions.contains(name)) continue;
+            const int port = colon == host.npos ? 80 : parse_port(host.substr(colon + 1));
+            if (port) links[name].insert(port);
+        }
+    }
+    return links;
+}
+
+std::vector<ServiceConfig> infer_services(const Json& definitions) {
+    auto links = http_links(definitions);
+    std::vector<ServiceConfig> services;
+    const std::set<std::string> infrastructure{
+        "rabbitmq", "mongo", "redis", "postgres", "mysql", "mariadb", "memcached",
+        "kafka", "zookeeper", "elasticsearch", "opensearch", "minio", "prometheus", "grafana"};
+    const std::set<int> other_ports{22, 25, 53, 443, 1433, 3306, 5432, 5672, 6379, 9092, 11211, 15672, 27017};
+    for (const auto& [name, service] : definitions.items()) {
+        const auto labels = service.value("labels", Json::object());
+        const auto enabled = labels.value("scalebench.enabled", "");
+        auto image = service.value("image", "");
+        image.erase(0, image.rfind('/') + 1);
+        image = image.substr(0, image.find_first_of(":@"));
+        const bool custom = labels.contains("scalebench.path") || labels.contains("scalebench.port") ||
+                            enabled == "true";
+        if (!enabled.empty() && enabled != "true" && enabled != "false")
+            throw std::invalid_argument("Expected scalebench.enabled=true or false for " + name);
+        if (enabled == "false" || (!custom && infrastructure.contains(image))) {
+            std::cout << "Dependency: " << name << " (no HTTP load)\n";
+            continue;
+        }
+        ServiceConfig target{name, {}, 0, {}};
+        if (labels.contains("scalebench.port")) {
+            target.port = parse_port(labels.at("scalebench.port").get<std::string>());
+            if (!target.port) throw std::invalid_argument("Invalid scalebench.port for " + name);
+        } else if (links[name].size() == 1) {
+            target.port = *links[name].begin();
+        } else {
+            const auto env = service.value("environment", Json::object());
+            for (auto key : {"HTTP_PORT", "PORT", "SERVER_PORT"}) {
+                if (env.contains(key) && env.at(key).is_string())
+                    target.port = parse_port(env.at(key).get<std::string>());
+                if (target.port) break;
+            }
+            if (!target.port && (service.contains("ports") || service.contains("expose"))) {
+                try { target.port = target_port(service, target); }
+                catch (const std::invalid_argument&) {
+                    std::cout << "No unique TCP port for " << name << ". Set scalebench.port to select one.\n";
+                }
+            }
+            if (!target.port && !service.contains("ports") && !service.contains("expose") &&
+                (image == "nginx" || image == "httpd")) target.port = 80;
+        }
+        if (!target.port || (!custom && other_ports.contains(target.port))) {
+            if (custom) throw std::invalid_argument("Set scalebench.port for " + name);
+            std::cout << "Skipped " << name << " (no HTTP port identified)\n";
+            continue;
+        }
+        if (labels.contains("scalebench.path")) {
+            auto path = labels.at("scalebench.path").get<std::string>();
+            if (!path.starts_with('/') || path.starts_with("//") || path.find_first_of(" \t\r\n#") != path.npos)
+                throw std::invalid_argument("Invalid scalebench.path for " + name);
+            target.readiness.path = path;
+        }
+        services.push_back(std::move(target));
+    }
+    if (services.empty() || services.size() > 16)
+        throw std::invalid_argument("Expected 1..16 HTTP targets. Set scalebench.port / scalebench.enabled labels or use --config.");
+    return services;
 }
 
 // A project's managed volumes and networks must never reuse a fixed name from
@@ -66,9 +159,8 @@ void isolate_resources(std::ostringstream& yaml, const Json& config, const std::
 }
 
 std::string make_override(const Json& config, const std::vector<ServiceConfig>& services,
-                          Routes& routes, const ComposeRevision& revision, const std::string& project) {
+                          Routes& routes, const ComposeRevision& revision, const std::string& project, bool isolate) {
     const auto& definitions = config.at("services");
-    const bool compare = !revision.root.empty();
     if (!revision.service.empty() && !definitions.contains(revision.service))
         throw std::invalid_argument("Unknown or inactive --service: " + revision.service);
     for (std::size_t i = 0; i < services.size(); ++i) {
@@ -86,10 +178,10 @@ std::string make_override(const Json& config, const std::vector<ServiceConfig>& 
         if (definition.value("network_mode", "") == "host")
             throw std::invalid_argument("Host networking is unsupported for " + name);
         const bool replace = name == revision.service;
-        const bool build = compare && (replace || definition.contains("build"));
-        if (!compare && route == routes.end() && !definition.contains("ports")) continue;
+        const bool build = isolate && (replace || definition.contains("build"));
+        if (!isolate && route == routes.end() && !definition.contains("ports")) continue;
         yaml << "  " << Json(name).dump() << ":\n";
-        if (compare && definition.contains("container_name"))
+        if (isolate && definition.contains("container_name"))
             yaml << "    container_name: !reset null\n";
         if (build) {
             // Compose assigns a project-local image name. Never overwrite an
@@ -105,7 +197,7 @@ std::string make_override(const Json& config, const std::vector<ServiceConfig>& 
             yaml << "{target: " << route->second.port << ", host_ip: '127.0.0.1'}";
         yaml << "]\n";
     }
-    if (compare) isolate_resources(yaml, config, project);
+    if (isolate) isolate_resources(yaml, config, project);
     return yaml.str();
 }
 
@@ -153,7 +245,20 @@ void check_bindings(const Json& definitions, const Routes& routes) {
     }
 }
 
-std::vector<HttpTarget> discover(const std::string& output, Routes& routes, std::vector<std::string>& containers) {
+Json container_list(const std::string& output) {
+    // Compose versions emit either JSON Lines or a single JSON array.
+    std::istringstream input(output);
+    Json containers = Json::array();
+    while ((input >> std::ws) && !input.eof()) {
+        Json row;
+        input >> row;
+        if (row.is_array()) return row;
+        containers.push_back(std::move(row));
+    }
+    return containers;
+}
+
+std::vector<HttpTarget> discover(const Json& rows, Routes& routes, std::vector<std::string>& containers) {
     std::vector<HttpTarget> targets;
     auto visit = [&](const Json& container) {
         const auto name = container.at("Service").get<std::string>();
@@ -175,19 +280,21 @@ std::vector<HttpTarget> discover(const std::string& output, Routes& routes, std:
         throw std::runtime_error("Missing loopback port for Compose service " + name);
     };
 
-    // Compose versions emit either JSON Lines or a single JSON array.
-    std::istringstream input(output);
-    while ((input >> std::ws) && !input.eof()) {
-        Json row;
-        input >> row;
-        if (row.is_array()) {
-            for (const auto& container : row) visit(container);
-        } else visit(row);
-    }
+    for (const auto& container : rows) visit(container);
     for (const auto& [name, route] : routes)
         if (!route.found) throw std::runtime_error("No running Compose container for " + name);
     return targets;
 }
+}
+
+std::string find_compose_file(const std::string& directory) {
+    for (auto file : {"compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"}) {
+        if (std::filesystem::is_regular_file(std::filesystem::path(directory) / file)) {
+            std::cout << "Using " << file << '\n';
+            return file;
+        }
+    }
+    throw std::invalid_argument("No Compose file found. Run in the application folder or pass --compose FILE.");
 }
 
 ComposeProject::ComposeProject(std::string file) : file_(std::move(file)) {
@@ -196,23 +303,40 @@ ComposeProject::ComposeProject(std::string file) : file_(std::move(file)) {
 }
 
 std::vector<std::string> ComposeProject::command(std::initializer_list<std::string> args) const {
-    std::vector<std::string> cmd{"docker", "compose", "-p", project_, "-f", file_};
+    std::vector<std::string> cmd{"docker"};
+    if (quiet_) cmd.insert(cmd.end(), {"--log-level", "error"});
+    cmd.push_back("compose");
+    if (quiet_) cmd.insert(cmd.end(), {"--progress", "quiet"});
+    cmd.insert(cmd.end(), {"-p", project_, "-f", file_});
     cmd.insert(cmd.end(), args);
     return cmd;
 }
 
-std::vector<HttpTarget> ComposeProject::start(const std::vector<ServiceConfig>& services,
+std::vector<HttpTarget> ComposeProject::start(Options& options,
                                               const volatile std::sig_atomic_t& interrupted,
                                               const ComposeRevision& revision) {
     Routes routes;
     try {
         const auto config = Json::parse(command_text(command({"config", "--format", "json"})));
-        const auto yaml = make_override(config, services, routes, revision, project_);
+        // Keep initial configuration warnings, avoid repeating them on every poll.
+        quiet_ = options.discover_http;
+        const bool initial = options.discover_http && options.services.empty();
+        if (initial) options.services = infer_services(config.at("services"));
+        const bool isolate = !revision.root.empty() || options.discover_http;
+        const auto yaml = make_override(config, options.services, routes, revision, project_, isolate);
         const auto merged = Json::parse(command_text(command({"-f", "-", "config", "--format", "json"}),
                                                      override_input(yaml).get()));
         check_bindings(merged.at("services"), routes);
-        auto up = command({"-f", "-", "up", "--detach", "--wait", "--wait-timeout", "60"});
-        if (!revision.root.empty()) {
+        // Compose --wait can abort as soon as a worker exits, even when Docker
+        // is about to restart it. For these projects wait on the whole stack below.
+        const bool watch_restarts = std::ranges::any_of(config.at("services"), [](const Json& service) {
+            return service.value("restart", "no") != "no" ||
+                   (service.contains("deploy") && service.at("deploy").contains("restart_policy"));
+        });
+        auto up = command({"-f", "-", "up", "--detach"});
+        if (!watch_restarts)
+            up.insert(up.end(), {"--wait", "--wait-timeout", std::to_string(options.readiness_timeout)});
+        if (isolate) {
             check_isolation(merged, project_, revision);
             comparison_override_ = yaml;
             up.push_back("--build");
@@ -220,9 +344,110 @@ std::vector<HttpTarget> ComposeProject::start(const std::vector<ServiceConfig>& 
         if (interrupted) return {};
         std::cout << "Compose project " << project_ << std::endl;
         started_ = true; // Even a failed up can leave a network and some containers.
-        run_command(std::move(up), override_input(yaml).get(), nullptr, &interrupted);
+        if (quiet_) std::cout << "Starting isolated Compose stack..." << std::endl;
+        // A dependency can exit before Compose starts its dependants. Only
+        // retry failed startup, never builds or a trial that has sent traffic.
+        for (int attempt = 0; ; ++attempt) {
+            try {
+                run_command(up, override_input(yaml).get(), nullptr, &interrupted);
+                break;
+            } catch (const std::runtime_error&) {
+                if (interrupted) return {};
+                if (!options.discover_http) throw;
+                const auto failed = container_list(command_text(command({"ps", "--all", "--format", "json"})));
+                std::string service;
+                for (const auto& row : failed) {
+                    const auto name = row.at("Service").get<std::string>();
+                    if (row.at("State") != "exited" || row.value("ExitCode", 0) == 0) continue;
+                    for (const auto& other : config.at("services")) {
+                        if (!other.contains("depends_on") || !other.at("depends_on").contains(name)) continue;
+                        const auto& dependency = other.at("depends_on").at(name);
+                        if (dependency.value("condition", "") != "service_completed_successfully")
+                            service = name;
+                    }
+                }
+                if (service.empty())
+                    throw std::runtime_error("Compose startup failed. Check the Docker error above and the required app environment.");
+                if (attempt == 2)
+                    throw std::runtime_error("Compose dependency " + service + " exited after 3 startup attempts");
+                std::cout << "Retrying Compose startup after " << service << " exited ("
+                          << attempt + 1 << "/2)" << std::endl;
+                std::this_thread::sleep_for(std::chrono::seconds(2));
+                if (interrupted) return {};
+                std::erase(up, "--build");
+                if (!attempt) up.insert(up.end(), {"--no-build", "--no-recreate"});
+            }
+        }
         if (interrupted) return {};
-        return discover(command_text(command({"ps", "--format", "json"})), routes, containers_);
+        // A restart policy may hide a failing worker behind an initially healthy stack.
+        // Allow Docker to recover it, without rebuilding or replaying the workload.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(options.readiness_timeout);
+        Json rows;
+        std::string previous_start, last_waiting;
+        auto stable_since = std::chrono::steady_clock::now();
+        const auto settle = std::chrono::seconds(std::min(3, options.readiness_timeout / 2));
+        while (!interrupted) {
+            rows = container_list(command_text(command({"ps", "--all", "--format", "json"})));
+            if (!watch_restarts) break;
+            std::string waiting;
+            std::vector<std::string> running;
+            for (const auto& row : rows) {
+                const auto state = row.at("State").get<std::string>();
+                if (state == "exited" && row.value("ExitCode", -1) == 0) continue;
+                running.push_back(row.at("Name").get<std::string>());
+                const auto health = row.value("Health", "");
+                if (state != "running" || (!health.empty() && health != "healthy")) {
+                    waiting = row.at("Service").get<std::string>() + " (" +
+                              (state == "running" ? health : state) + ")";
+                    break;
+                }
+            }
+            if (waiting.empty() && !running.empty()) {
+                // A worker can briefly be running at every poll while crashing
+                // between them. Require unchanged start times, not just status.
+                std::ranges::sort(running);
+                std::vector<std::string> inspect{"docker", "inspect", "--type", "container", "--format",
+                    "{{.Id}} {{.State.StartedAt}} {{.RestartCount}} {{.State.Status}}"};
+                inspect.insert(inspect.end(), running.begin(), running.end());
+                const auto starts = command_text(std::move(inspect));
+                const auto now = std::chrono::steady_clock::now();
+                if (starts != previous_start) stable_since = now;
+                previous_start = starts;
+                if (now - stable_since >= settle && starts.find(" restarting") == starts.npos) break;
+            } else {
+                previous_start.clear();
+                if (last_waiting != waiting) std::cout << "Waiting for " << waiting << std::endl;
+                last_waiting = waiting;
+            }
+            if (std::chrono::steady_clock::now() >= deadline)
+                throw std::runtime_error("Compose startup timeout waiting for " +
+                                         (waiting.empty() ? "stable containers" : waiting) +
+                                         ". Check the service or increase --readiness-timeout.");
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }
+        if (interrupted) return {};
+        auto targets = discover(rows, routes, containers_);
+        if (options.discover_http) {
+            // Keep the first revision's routing and request mix for every subsequent trial.
+            for (std::size_t i = 0; i < options.services.size() && !interrupted; ++i) {
+                auto& service = options.services[i];
+                if (initial) {
+                    const auto first = std::ranges::find(targets, i, &HttpTarget::service);
+                    if (service.readiness.path.empty()) {
+                        std::cout << "Waiting for HTTP on " << service.name << ":" << service.port << std::endl;
+                        service.readiness.path = HttpClient::discover_path(first->origin, service.name, interrupted,
+                                                                          options.readiness_timeout);
+                        if (interrupted) return {};
+                    }
+                    service.readiness.service = i;
+                    options.traffic.endpoints.push_back(service.readiness);
+                    options.traffic.weights.push_back(1);
+                }
+                std::cout << "Auto GET " << service.name << ":" << service.port << service.readiness.path << '\n';
+            }
+            std::cout << "Equal shares across HTTP services. Use --config to test application routes.\n";
+        }
+        return targets;
     } catch (const Json::exception&) {
         // A parser diagnostic can include values from the resolved environment.
         throw std::runtime_error("Unexpected Docker Compose JSON output");

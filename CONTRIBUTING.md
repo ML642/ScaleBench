@@ -39,7 +39,7 @@ For documentation edits, verify links and try the commands you changed. For code
 ```sh
 sudo apt-get update
 sudo apt-get install -y cmake g++ make git tar python3 googletest libcurl4-openssl-dev nlohmann-json3-dev
-cmake -S . -B build/bench -DCMAKE_BUILD_TYPE=Debug \
+cmake -S . -B build/bench -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
   -DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/usr/src/googletest
 cmake --build build/bench -j2
 ctest --test-dir build/bench --output-on-failure --no-tests=error

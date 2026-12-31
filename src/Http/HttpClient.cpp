@@ -15,6 +15,11 @@ struct CurlRuntime {
     ~CurlRuntime() { curl_global_cleanup(); }
 };
 
+CurlRuntime& runtime() {
+    static CurlRuntime instance;
+    return instance;
+}
+
 size_t discard(char*, size_t size, size_t count, void*) { return size * count; }
 
 using Request = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
@@ -44,7 +49,7 @@ HttpClient::HttpClient(const std::vector<HttpTarget>& origins, const Traffic& tr
                        int concurrency) : origins_(origins), traffic_(traffic) {
     if (origins.empty() || traffic.endpoints.empty() || concurrency < 1)
         throw std::invalid_argument("Empty HTTP pool");
-    static CurlRuntime runtime;
+    (void)runtime();
     targets_.resize(concurrency);
     for (const auto& ep : traffic_.endpoints) headers_.push_back(headers(ep));
     multi_.reset(curl_multi_init());
@@ -103,11 +108,11 @@ void HttpClient::configure(CURL* handle, std::size_t replica, const Endpoint& ep
 }
 
 void HttpClient::wait_ready(std::size_t replica, const Endpoint& endpoint, const std::string& name,
-                            const volatile std::sig_atomic_t& interrupted) {
+                            const volatile std::sig_atomic_t& interrupted, int timeout) {
     auto probe_headers = headers(endpoint);
     auto probe = request();
     configure(probe.get(), replica, endpoint, probe_headers.get());
-    auto deadline = Clock::now() + 15s;
+    auto deadline = Clock::now() + std::chrono::seconds(timeout);
     while (!interrupted) {
         if (curl_easy_perform(probe.get()) == CURLE_OK && status(probe.get()) / 100 == 2) return;
         if (Clock::now() >= deadline)
@@ -115,6 +120,33 @@ void HttpClient::wait_ready(std::size_t replica, const Endpoint& endpoint, const
                 " (HTTP " + std::to_string(status(probe.get())) + ")");
         std::this_thread::sleep_for(200ms);
     }
+}
+
+std::string HttpClient::discover_path(const std::string& origin, const std::string& name,
+                                      const volatile std::sig_atomic_t& interrupted, int timeout) {
+    (void)runtime();
+    auto probe = request();
+    const auto deadline = Clock::now() + std::chrono::seconds(timeout);
+    while (!interrupted) {
+        bool retry = false;
+        for (auto path : {"/", "/health", "/ready", "/healthz", "/api/health", "/actuator/health"}) {
+            if (interrupted) return {};
+            if (curl_easy_setopt(probe.get(), CURLOPT_URL, (origin + path).c_str()))
+                throw std::runtime_error("Cannot configure HTTP discovery");
+            if (curl_easy_perform(probe.get()) != CURLE_OK) {
+                retry = true;
+                break;
+            }
+            const auto code = status(probe.get());
+            if (code / 100 == 2) return path;
+            if (code >= 500 || code == 429) retry = true;
+        }
+        if (!retry || Clock::now() >= deadline)
+            throw std::runtime_error("No ready HTTP GET for " + name +
+                ". Set scalebench.path or scalebench.enabled=false in Compose labels, or use --config.");
+        std::this_thread::sleep_for(500ms);
+    }
+    return {};
 }
 
 void HttpClient::send(std::size_t replica, const ScheduledRequest& scheduled) {

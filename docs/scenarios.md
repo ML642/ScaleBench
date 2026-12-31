@@ -61,7 +61,7 @@ Traffic starts after every service passes its own readiness check. All services 
 
 ## Docker Compose
 
-Use `run --compose FILE --config FILE` with a local Docker Engine and a Compose plugin that supports [`up --wait`](https://docs.docker.com/reference/cli/docker/compose/up/) and [`!override`](https://docs.docker.com/reference/compose-file/merge/#replace-value). Start with [compose.yaml](../examples/compose.yaml) and [compose.json](../examples/compose.json). [Git comparisons](cli.md#compare-compose-stacks) use the same JSON format with fresh projects and separate volume cleanup.
+For a first run, try [automatic Compose discovery](cli.md#automatic-compose-setup) with `scalebench run` in your app directory. For a custom workload, use `run --compose FILE --config FILE` with a local Docker Engine and a Compose plugin that supports [`up --wait`](https://docs.docker.com/reference/cli/docker/compose/up/) and [`!override`](https://docs.docker.com/reference/compose-file/merge/#replace-value). Start with [compose.yaml](../examples/compose.yaml) and [compose.json](../examples/compose.json). [Git comparisons](cli.md#compare-compose-stacks) use the same JSON format with fresh projects and separate volume cleanup.
 
 ```sh
 docker build -t scalebench-demo:local examples/http

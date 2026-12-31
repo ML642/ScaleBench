@@ -131,10 +131,31 @@ TEST(Scenario, ComparisonReportOptions) {
     }
 }
 
+TEST(Scenario, AutomaticComposeNeedsNoScenario) {
+    auto local = parse({"sb", "run"});
+    EXPECT_TRUE(local.find_compose && local.discover_http && local.monitor);
+    EXPECT_EQ(local.readiness_timeout, 90);
+    EXPECT_TRUE(local.traffic.endpoints.empty());
+    EXPECT_EQ(local.traffic.duration(), 5);
+    auto stack = parse({"sb", "run", "--compose", "stack.yaml", "--rps", "42"});
+    EXPECT_TRUE(stack.discover_http);
+    EXPECT_EQ(stack.traffic.stages.front().rps, 42);
+    auto compare = parse({"sb", "compare", "a", "b", "--compose", "--stages", "10:1,20:2",
+                          "--readiness-timeout", "150"});
+    EXPECT_TRUE(compare.find_compose && compare.discover_http);
+    EXPECT_EQ(compare.readiness_timeout, 150);
+    EXPECT_EQ(compare.traffic.duration(), 3);
+    auto image = parse({"sb", "run", "--image", "demo"});
+    EXPECT_FALSE(image.uses_compose());
+    EXPECT_EQ(image.readiness_timeout, 15);
+}
+
 TEST(Scenario, RejectsInvalidComposeFlags) {
-    EXPECT_THROW(parse({"sb", "run", "--compose", "stack.yaml"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "run", "--compose", "stack.yaml", "--port", "80"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "run", "--compose", "--readiness-timeout", "0"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "run", "--compose", "--readiness-timeout", "601"}), std::invalid_argument);
     EXPECT_THROW(parse({"sb", "optimize", "--compose", "stack.yaml", "--image", "demo"}), std::invalid_argument);
-    EXPECT_THROW(parse({"sb", "compare", "a", "b", "--compose", "stack.yaml"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "compare", "a", "b", "--compose", "--report", "docker-compose.yml"}), std::invalid_argument);
     EXPECT_THROW(parse({"sb", "compare", "a", "b", "--service", "web"}), std::invalid_argument);
     EXPECT_THROW(parse({"sb", "compare", "a", "b", "--rounds", "2"}), std::invalid_argument);
     EXPECT_THROW(parse({"sb", "compare", "a", "b", "--compose", "../stack.yaml", "--config", "traffic.json"}),

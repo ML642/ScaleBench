@@ -189,6 +189,71 @@ class ComposeTest(unittest.TestCase):
             self.assertEqual(len(samples), 2)
             self.assertAlmostEqual(overall[column]["summary"]["p95"], sum(x["p95"] for x in samples) / 2)
 
+    def test_auto_compose_from_application_folder(self):
+        self.stack.write_text(json.dumps({"services": {
+            "web": {"image": "nginx:alpine", "ports": ["8080:80"],
+                    "environment": {"API_URL": "http://api:8080/v1", "IGNORED": "http://external.invalid:9000"}},
+            "api": {"image": "scalebench-demo:local"},
+            "cache": {"image": "redis:7-alpine", "ports": ["6379"]},
+            "worker": {"image": "redis:7-alpine", "restart": "on-failure",
+                       "command": ["sh", "-c", "if ! test -f /tmp/once; then touch /tmp/once; exit 1; fi; sleep 90"]},
+        }}))
+        result = subprocess.run([Path(BENCH).resolve(), "run"], cwd=self.stack.parent,
+                                capture_output=True, text=True, timeout=120)
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        self.assert_clean(output)
+        self.assertIn("Auto GET api:8080/ready", output)
+        self.assertIn("Auto GET web:80/", output)
+        self.assertNotIn("Auto GET cache", output)
+        self.assertRegex(output, r"Container .*worker.*CPU avg/peak")
+        self.assertNotIn("external.invalid", output)
+        for service in ("web", "api"):
+            self.assertIn(f"Service {service} | completed 25 | failed 0 | unsent 0", output)
+
+    def test_auto_compose_labels_and_port_selection(self):
+        self.stack.write_text(json.dumps({"services": {
+            "catalog": {"image": "scalebench-demo:local", "expose": ["8080", "8000"],
+                        "labels": {"scalebench.port": "8080", "scalebench.path": "/items"}},
+            "internal": {"image": "nginx:alpine", "labels": {"scalebench.enabled": "false"}}
+        }}))
+        output = self.check_run([BENCH, "run", "--compose", self.stack, "--stages", "6:1,12:1"], 0)
+        self.assert_clean(output)
+        self.assertIn("Auto GET catalog:8080/items", output)
+        self.assertNotIn("Auto GET internal", output)
+        self.assertIn("Completed: 18  Successful: 18", output)
+
+    def test_auto_compare_without_scenario(self):
+        command = self.comparison()[:-2]
+        report = self.stack.parent / "auto.html"
+        output = self.check_run(command + ["--compose", "stack/compose.yaml", "--duration", "2",
+                                           "--report", report], 0)
+        self.assert_clean(output, 2)
+        self.assertEqual(output.count("Auto GET web:80/"), 2)
+        self.assertEqual(output.count("Auto GET static:80/"), 2)
+        data = self.report_data(report)
+        self.assertEqual([x["service"] for x in data["rows"]], ["", "static", "web"])
+        self.assertEqual(data["rows"][0]["a"]["summary"]["completed"], 20)
+
+    def test_auto_retries_failed_dependency_without_rebuilding(self):
+        self.stack.write_text(json.dumps({"services": {
+            "web": {"image": "nginx:alpine", "ports": ["80"],
+                    "depends_on": {"cache": {"condition": "service_healthy"}}},
+            "cache": {"image": "redis:7-alpine",
+                      "command": ["sh", "-c", "if ! test -f /tmp/once; then touch /tmp/once; exit 1; fi; exec redis-server"],
+                      "healthcheck": {"test": ["CMD", "redis-cli", "ping"], "interval": "1s", "retries": 10}}
+        }}))
+        output = self.check_run([BENCH, "run", "--compose", self.stack, "--duration", "1"], 0)
+        self.assertIn("Retrying Compose startup after cache exited", output)
+        self.assertEqual(output.count("Combined load"), 1)
+        self.assert_clean(output)
+
+    def test_auto_discovery_fails_before_start_for_no_http(self):
+        self.stack.write_text(json.dumps({"services": {"db": {"image": "postgres", "ports": ["5432"]}}}))
+        output = self.check_run([BENCH, "run", "--compose", self.stack], 1)
+        self.assertIn("scalebench.port", output)
+        self.assertNotIn("Compose project ", output)
+
     def test_stack_and_weighted_requests(self):
         output = self.check_run([BENCH, "run", "--compose", "examples/compose.yaml",
                                  "--config", "examples/compose.json", "--concurrency", "64", "--monitor"], 0)
@@ -221,7 +286,7 @@ class ComposeTest(unittest.TestCase):
 
     def test_failed_http_probe(self):
         self.target["readiness_path"] = "/missing"
-        output = self.check_run(self.command(), 1)
+        output = self.check_run(self.command() + ["--readiness-timeout", "5"], 1)
         self.assertIn("Readiness GET failed for web (HTTP 404)", output)
         self.assertNotIn("Service web |", output)
         self.assert_clean(output)

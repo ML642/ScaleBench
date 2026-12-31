@@ -88,6 +88,8 @@ Options parse_arguments(int argc, char** argv) {
     bool traffic_flags = false;
     bool rounds_set = false;
     bool concurrency_set = false;
+    bool timeout_set = false;
+    bool port_set = false;
     std::string config;
     std::string image;
     for (int i = first_flag; i < argc; ++i) {
@@ -95,6 +97,17 @@ Options parse_arguments(int argc, char** argv) {
         if (flag == "--monitor") {
             if (opts.monitor) throw std::invalid_argument("Duplicate --monitor");
             opts.monitor = true;
+            continue;
+        }
+        if (flag == "--compose") {
+            if (opts.mode == Mode::Optimize || opts.uses_compose())
+                throw std::invalid_argument("Expected one --compose [FILE] with run or compare");
+            if (i + 1 == argc || std::string_view(argv[i + 1]).starts_with("--")) opts.find_compose = true;
+            else {
+                opts.compose_file = argv[++i];
+                if (opts.compose_file.empty() || opts.compose_file.front() == '-')
+                    throw std::invalid_argument("Expected a Compose filename");
+            }
             continue;
         }
         if (++i == argc) throw std::invalid_argument("Missing option value for " + std::string(flag));
@@ -123,10 +136,10 @@ Options parse_arguments(int argc, char** argv) {
             concurrency_set = true;
             continue;
         }
-        if (flag == "--compose") {
-            if (opts.mode == Mode::Optimize || !opts.compose_file.empty() || value.empty() || value.starts_with('-'))
-                throw std::invalid_argument("Expected one --compose FILE with run or compare");
-            opts.compose_file = value;
+        if (flag == "--readiness-timeout") {
+            if (timeout_set) throw std::invalid_argument("Expected one --readiness-timeout value");
+            opts.readiness_timeout = number(value, 600);
+            timeout_set = true;
             continue;
         }
         if (flag == "--service" && opts.mode == Mode::Compare) {
@@ -161,7 +174,7 @@ Options parse_arguments(int argc, char** argv) {
             opts.rounds = number(value, 9);
             rounds_set = true;
         }
-        else if (flag == "--port") opts.port = number(value, 65535);
+        else if (flag == "--port") { opts.port = number(value, 65535); port_set = true; }
         else if (flag == "--endpoint") {
             if (!value.starts_with('/') || value.find_first_of(" \t\r\n#") != value.npos)
                 throw std::invalid_argument("Expected a path starting with /");
@@ -187,8 +200,18 @@ Options parse_arguments(int argc, char** argv) {
         }
         else throw std::invalid_argument("Unknown option: " + std::string(flag));
     }
-    if (!opts.compose_file.empty() && (config.empty() || !image.empty()))
-        throw std::invalid_argument("Use --compose FILE with --config FILE and omit --image");
+    if (opts.mode == Mode::Run && !opts.uses_compose() && image.empty() && config.empty())
+        opts.find_compose = true;
+    if (opts.uses_compose()) {
+        if (!image.empty()) throw std::invalid_argument("Omit --image with Compose");
+        if (!timeout_set) opts.readiness_timeout = 90;
+        opts.discover_http = config.empty();
+        if (opts.discover_http) {
+            if (port_set || !traffic.endpoints.empty() || !traffic.weights.empty())
+                throw std::invalid_argument("Use --config for per-service paths, weights and ports with Compose");
+            opts.monitor = true;
+        }
+    }
     if (opts.mode == Mode::Compare) {
         if (!opts.project.empty() && opts.report.empty())
             throw std::invalid_argument("Use --project NAME with --report FILE");
@@ -200,12 +223,17 @@ Options parse_arguments(int argc, char** argv) {
                 return fs::path(opts.report).lexically_normal() == input.lexically_normal() ||
                        fs::equivalent(opts.report, input, error);
             };
+            if (opts.find_compose) {
+                for (auto file : {"compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"})
+                    if (overwrites(fs::path(opts.compose_service.empty() ? opts.repo : ".") / file))
+                        throw std::invalid_argument("Choose a separate output file for --report");
+            }
             if (overwrites(config) || overwrites(opts.compose_file) ||
                 (!opts.compose_file.empty() && opts.compose_service.empty() &&
                  overwrites(fs::path(opts.repo) / opts.compose_file)))
                 throw std::invalid_argument("Choose a separate output file for --report");
         }
-        if (opts.compose_file.empty() && (!opts.compose_service.empty() || rounds_set))
+        if (!opts.uses_compose() && (!opts.compose_service.empty() || rounds_set))
             throw std::invalid_argument("compare requires --compose for --service or --rounds");
         if (!opts.compose_file.empty() && opts.compose_service.empty()) {
             const std::filesystem::path path(opts.compose_file);
@@ -217,14 +245,14 @@ Options parse_arguments(int argc, char** argv) {
         if (traffic_flags)
             throw std::invalid_argument("--config replaces --port, --endpoint, --endpoint-weights, --rps, --duration and --stages");
         load_scenario(config, opts);
-    } else {
+    } else if (!opts.discover_http) {
         if (traffic.endpoints.empty()) traffic.endpoints.push_back({"/"});
         traffic.readiness = traffic.endpoints.front();
     }
     if (!opts.services.empty() && !image.empty())
         throw std::invalid_argument("Set images in services and omit --image");
     if (!image.empty()) opts.image = image;
-    if (opts.services.empty() && opts.mode != Mode::Compare && (opts.image.empty() || opts.image.front() == '-' ||
+    if (!opts.uses_compose() && opts.services.empty() && opts.mode != Mode::Compare && (opts.image.empty() || opts.image.front() == '-' ||
         opts.image.find_first_of(" \t\r\n") != std::string::npos))
         throw std::invalid_argument("Expected --image IMAGE");
 

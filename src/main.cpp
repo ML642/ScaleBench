@@ -22,9 +22,10 @@ int main(int argc, char** argv) {
                      "scalebench import nginx FILE [--port 80] [--readiness-path /ready] [--include-writes] > traffic.json\n";
 #ifdef SCALEBENCH_HTTP
         std::cout << "scalebench run (--image IMAGE | --config FILE) [options]\n"
-                     "scalebench run --compose FILE --config FILE (services by Compose name, optional internal port)\n"
+                     "scalebench run [--compose [FILE]] [--config FILE] [options]\n"
+                     "  From an app folder, run alone finds Compose, probes GET routes and monitors containers.\n"
                      "scalebench compare BASE CANDIDATE [--repo DIR] [options]\n"
-                     "scalebench compare BASE CANDIDATE [--repo DIR] --compose FILE --config FILE [--rounds 1..9]\n"
+                     "scalebench compare BASE CANDIDATE [--repo DIR] --compose [FILE] [--config FILE] [--rounds 1..9]\n"
                      "  Compose path is relative to each Git snapshot. Add --service NAME to build only that\n"
                      "  service from Git with a fixed Compose file on disk.\n"
                      "  compare: --report FILE.html [--project NAME] saves an interactive offline chart.\n"
@@ -32,6 +33,7 @@ int main(int argc, char** argv) {
                      "  --strategies rr,least,p2c,random,shuffle,ewma,wrr,wleast\n"
                      "  --weights 3,2,1 (one per replica, required for wrr and wleast)\n"
                      "Options: --port 80 --endpoint / --rps 10 --duration 5\n"
+                     "  --readiness-timeout SECONDS   1..600 (Compose 90, standalone 15)\n"
                      "  --monitor   Sample container CPU and RAM during HTTP trials\n"
                      "  compare: --fail-on-p95-regression PCT --fail-on-p99-regression PCT\n"
                      "           --fail-on-throughput-regression PCT (optional overall limits)\n"

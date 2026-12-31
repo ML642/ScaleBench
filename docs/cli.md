@@ -42,11 +42,37 @@ For a service on port 8080 with its own readiness probe, you can also include wr
 
 When running an image directly, ScaleBench uses its default startup command. Docker pulls the image if it is missing. Each container gets a limit of 1 CPU, 256 MiB of memory and 128 processes. Docker publishes its HTTP port on a free port on `127.0.0.1`. The app inside the container should listen on `0.0.0.0`.
 
-For a [Docker Compose stack](scenarios.md#docker-compose), let Compose manage resources and dependencies. Use a JSON scenario with a `services` array and omit `--image`. You can reuse the same scenario for [Git comparisons](#compare-compose-stacks).
+For a [Docker Compose stack](scenarios.md#docker-compose), use automatic discovery or pass a JSON scenario with a `services` array. Omit `--image`.
 
 ```sh
 "$bench" run --compose examples/compose.yaml --config examples/compose.json --concurrency 64
 ```
+
+### Automatic Compose setup
+
+With ScaleBench installed, run `scalebench run` from your app folder. For a Git comparison, use `scalebench compare HEAD~1 HEAD --compose --report results.html`. The CLI looks for `compose.yaml`, `compose.yml`, `docker-compose.yaml` or `docker-compose.yml`, in that order. With `compare` it searches each commit's root. Pass `--compose FILE` to select a different path. In comparison mode, omitting `--compose` still selects a standalone Dockerfile.
+
+1. Supply the environment variables your app normally requires. Use disposable data. Compose resolves the services and their environment. Automatic mode builds the project with temporary names and loopback ports. If Compose fails because a dependency exited with an error, ScaleBench retries startup up to twice in the same project without rebuilding or recreating containers. Jobs required to complete successfully do not trigger retries. No measured traffic is replayed. External resources and bind mounts still point to the locations specified by the application.
+2. ScaleBench identifies HTTP ports from internal `http://service:port` references, `HTTP_PORT`, `PORT`, `SERVER_PORT`, a single TCP port in `ports` or `expose`, or port 80 for an unconfigured nginx or httpd image. It skips common databases, brokers and services with no identifiable HTTP port. Review the printed list.
+3. For each target it tries GET requests to `/`, `/health`, `/ready`, `/healthz`, `/api/health` and `/actuator/health` until one returns 2xx. Only the temporary local port is contacted. If no path succeeds, specify one with labels. In comparisons the baseline determines the ports, service names and paths for both versions.
+4. Requests are split equally across selected services. The default is 10 RPS for 5 seconds, with resource monitoring. Override the schedule with `--rps 50 --duration 20` or `--stages 10:5,50:10`. A successful health check measures availability. It does not exercise login, booking or other business logic.
+
+Optional labels in your Compose file take precedence over port and path detection. Choose a repeatable, read-only path. Paths appear in terminal output.
+
+```yaml
+services:
+  api:
+    image: my-api:local
+    labels:
+      scalebench.port: "8080"
+      scalebench.path: "/products"
+  admin:
+    image: my-admin:local
+    labels:
+      scalebench.enabled: "false"
+```
+
+Pass `--config FILE` to replace discovery with an explicit scenario. This also restores opt-in monitoring. Use `run` to test the current stack without Git.
 
 ### Shared HTTP options
 
@@ -56,7 +82,8 @@ For a [Docker Compose stack](scenarios.md#docker-compose), let Compose manage re
 | `--port` | `80` | Container TCP port, 1–65535 |
 | `--endpoint` | `/` | GET path beginning with `/`. Quote query strings, e.g. `'/items?page=1&size=10'` |
 | `--rps` | `10` | 1–1000 scheduled starts per second across all replicas |
-| `--monitor` | Off | Sample CPU and RAM for the containers in each trial |
+| `--readiness-timeout` | 90 s for Compose, 15 s otherwise | 1–600 seconds for readiness waits, excluding builds |
+| `--monitor` | On in automatic Compose mode | Sample CPU and RAM for the containers in each trial |
 | `--concurrency` | `32` | 1–4096 simultaneous requests across all services and replicas. Works with `--config` |
 | `--duration` | `5` | 1–300 whole seconds per trial. Use `10`, without a unit suffix |
 
@@ -89,7 +116,7 @@ For each container, the CLI prints the sample count, mean and highest observed C
 ### Where the time goes
 
 1. Docker starts the container. Pulling or building an image can take longer than the actual test.
-2. Before timing, ScaleBench probes the first GET endpoint or the configured `readiness_path` on each replica until it gets a 2xx response. It retries about every 200 ms after a failed attempt for roughly 15 seconds per replica. These requests appear in server logs but stay out of the report.
+2. Before timing, ScaleBench probes the first GET endpoint or the configured `readiness_path` on each replica until it gets a 2xx response. It retries about every 200 ms up to the per-replica readiness timeout. For stacks with restart policies, ScaleBench also checks container states before starting the probes. These requests appear in server logs but stay out of the report.
 3. The client schedules requests for the specified duration. The pool has one slot per planned request up to the `--concurrency` limit (default 32). Increasing the limit allows more requests in flight without changing the scheduled RPS. Each request has a two-second timeout.
 4. At the deadline the client stops starting requests, waits for outstanding transfers, prints results and cleans up. For `optimize`, containers stay up between trials.
 
@@ -144,7 +171,7 @@ Use a local Git repository, `tar`, Docker Engine and Docker Compose with support
   --service api --config traffic.json --project my-api --report build/api.html
 ```
 
-Both modes read `--config` once from the caller's filesystem. Use the [Compose scenario format](scenarios.md#docker-compose) with identical service names across both stacks. Use `--rounds 1` through `--rounds 9` for Compose comparisons. The default is one pair. Successive rounds alternate the starting revision. Each run gets a new Compose project, temporary build tags, loopback ports and project-specific names for managed networks and volumes. ScaleBench waits for readiness, runs the same traffic plan, then removes the project's containers, managed volumes, networks and local build images before continuing.
+Without `--config`, both modes use [automatic discovery](#automatic-compose-setup). If supplied, the scenario is read once from the caller's filesystem. Use the [Compose scenario format](scenarios.md#docker-compose) with identical service names across both stacks. Use `--rounds 1` through `--rounds 9` for Compose comparisons. The default is one pair. Successive rounds alternate the starting revision. Each run gets a new Compose project, temporary build tags, loopback ports and project-specific names for managed networks and volumes. ScaleBench waits for readiness, runs the same traffic plan, then removes the project's containers, managed volumes, networks and local build images before continuing.
 
 Use disposable data. External resources, bind mounts, inherited environment variables and mutable image tags can still affect both versions. Pin dependencies and initialize a known dataset. Keep production credentials and data out of the stack. A bind mount over a service's code can hide the Git build.
 
@@ -155,7 +182,7 @@ Add `--report FILE.html` to either form of `compare`. The output is a standalone
 - Switch between all services and one service. Select a metric or a card to chart P95, P99, average latency, throughput, completion counts, errors, unsent requests or the percentage of planned requests that succeeded.
 - For staged traffic, select a load level to inspect each round. Each transfer stays with its scheduled stage, including responses that finish later. Stage RPS uses the scheduled stage duration. The overall rate includes the final drain.
 - Counts are summed across rounds. Rates and latency statistics use the median of the individual rounds. Latencies exclude rounds with no completed requests. The delta is candidate minus baseline. A zero baseline has no relative change.
-- Choose **Добавить отчёты** to open additional ScaleBench reports locally. Select a comparison from the dropdown. The history chart groups reports with the same project name, service, schedule and concurrency limit. Older reports use the original limit of 32. Verify the datasets and request mix before interpreting differences.
+- Choose **Добавить отчёты** to open additional ScaleBench reports locally. Select a comparison from the dropdown. The history chart groups reports with the same project name, service, schedule, discovery mode and concurrency limit. Older reports use the original limit of 32. Verify the datasets and request mix before interpreting differences.
 
 Failed or missed requests still produce a report and exit code 1. A setup failure or interruption prevents the final comparison.
 

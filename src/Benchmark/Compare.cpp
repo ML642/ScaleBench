@@ -45,15 +45,16 @@ void print_comparison(const std::string& base, const BenchmarkResult& a,
     row("P99 ms", a.p99, b.p99, true);
 }
 
-Trial run_revision(const Repository& repo, const std::string& commit, const Options& options,
+Trial run_revision(const Repository& repo, const std::string& commit, Options& options,
                    const volatile std::sig_atomic_t& interrupted) {
     Snapshot snapshot;
     snapshot.extract(*repo.archive(commit));
     if (interrupted) return {};
     const bool fixed = !options.compose_service.empty();
     if (fixed) snapshot.file("Dockerfile");
-    ComposeProject project(fixed ? options.compose_file : snapshot.file(options.compose_file));
-    auto targets = project.start(options.services, interrupted, {snapshot.root(), options.compose_service});
+    const auto file = options.find_compose ? find_compose_file(fixed ? "." : snapshot.root()) : options.compose_file;
+    ComposeProject project(fixed ? file : snapshot.file(file));
+    auto targets = project.start(options, interrupted, {snapshot.root(), options.compose_service});
     if (interrupted) return {};
     auto strategy = make_strategy(Strategy::RoundRobin);
     std::cout << "Combined load | " << options.traffic.describe() << std::endl;
@@ -95,7 +96,7 @@ bool report_results(const Options& options, const std::string& base, const std::
         const auto& row = rows.back();
         print_comparison(base, row.baseline.summary, candidate, row.candidate.summary);
     };
-    if (!options.compose_file.empty())
+    if (options.uses_compose())
         std::cout << "\nCompose comparison | Candidate - Baseline | " << options.rounds
                   << " round(s) | summed counts, median rates and latencies\n\nOverall\n";
     for (std::size_t column = 0; column <= options.services.size(); ++column) {
@@ -132,7 +133,7 @@ bool report_results(const Options& options, const std::string& base, const std::
 }
 
 bool compare_projects(const Repository& repo, const std::string& base, const std::string& candidate,
-                      const Options& options, const volatile std::sig_atomic_t& interrupted) {
+                      Options options, const volatile std::sig_atomic_t& interrupted) {
     std::vector<Trial> before, after;
     bool success = true;
     for (int round = 0; round < options.rounds; ++round) {
@@ -162,7 +163,7 @@ bool compare(const Options& options, const volatile std::sig_atomic_t& interrupt
 
     std::cout << "Baseline  " << options.baseline << " " << base.substr(0, 12)
               << "\nCandidate " << options.candidate << " " << candidate.substr(0, 12) << std::endl;
-    if (!options.compose_file.empty())
+    if (options.uses_compose())
         return compare_projects(repo, base, candidate, options, interrupted);
 
     Image first(*repo.archive(base));

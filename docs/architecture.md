@@ -14,6 +14,8 @@ Start at [main.cpp](../src/main.cpp). It passes arguments to [ArgumentParser](..
 
 With [multiple images](scenarios.md#multiple-services), `run` starts one container per service on a shared temporary Docker network. With [Docker Compose](scenarios.md#docker-compose), [ComposeProject](../src/Docker/Compose.cpp) reads the resolved configuration, overrides host ports over stdin, starts the stack and discovers replicas from `compose ps`. The project owns cleanup from the start of `up`, including partial failures.
 
+In [automatic mode](cli.md#automatic-compose-setup), the first stack supplies the target list and ports from Compose metadata. HTTP probes select one GET path per service. The same service order, ports, paths and weights carry over to later comparisons. If a service has a restart policy, the runner watches Compose states and container start times before load so a restarting worker has time to settle.
+
 Each endpoint and [HTTP target](../src/Http/Target.hpp) carries a service index. The runner rotates requests across that service's replicas and aggregates timings by service. All services share the same schedule and HTTP pool.
 
 For a single image, `run` gives this loop one target. [Optimize](../src/Benchmark/Optimize.cpp) gives it several and starts a fresh trial for each strategy. [Compare](../src/Benchmark/Compare.cpp) resolves both Git revisions once. [Repository](../src/Git/Repository.cpp) produces Git archives. [Image](../src/Docker/Image.cpp) owns single-image builds. For Compose comparisons a snapshot directory outlives the project, including cleanup. [Command](../src/System/Command.cpp) starts Git, tar and Docker with argument arrays through POSIX spawn.
@@ -33,6 +35,8 @@ The client retains the scheduled stage index on each HTTP handle. Comparison tri
 3. Add a deterministic test to [StrategyTest.cpp](../tests/StrategyTest.cpp). Cover ties and uneven load. For randomized policies supply a fixed seed.
 
 ```sh
+sudo apt-get install -y googletest
+cmake -S . -B build/bench -DBUILD_TESTING=ON -DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/usr/src/googletest
 cmake --build build/bench -j2
 ctest --test-dir build/bench -R Strategy --output-on-failure
 ctest --test-dir build/bench --output-on-failure

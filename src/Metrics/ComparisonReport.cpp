@@ -34,7 +34,7 @@ void write_comparison_report(const Options& options, const std::string& baseline
     using namespace std::chrono;
     const auto name = options.project.empty() ? fs::canonical(options.repo).filename().string() : options.project;
     Json data = {{"format", "scalebench-1"}, {"project", name}, {"base", baseline}, {"candidate", candidate},
-                 {"concurrency", options.concurrency},
+                 {"concurrency", options.concurrency}, {"discovery", options.discover_http},
                  {"timestamp", duration_cast<seconds>(system_clock::now().time_since_epoch()).count()},
                  {"stages", Json::array()}, {"rows", Json::array()}};
     for (const auto& check : details.checks)

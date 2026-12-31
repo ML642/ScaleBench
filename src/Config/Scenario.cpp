@@ -98,7 +98,7 @@ Endpoint parse_endpoints(const Json& config, Traffic& traffic, std::size_t servi
 }
 
 void parse_services(const Json& services, Traffic& traffic, Options& options) {
-    const bool compose = !options.compose_file.empty();
+    const bool compose = options.uses_compose();
     if (options.mode != Mode::Run && !(options.mode == Mode::Compare && compose))
         throw std::invalid_argument("Multiple services require run or compare --compose");
     if (!services.is_array() || services.empty() || services.size() > 16)
@@ -150,7 +150,7 @@ void parse_scenario(std::istream& input, Options& options) {
         fields(config, {"services", "stages", "rps", "duration"});
         parse_services(config["services"], traffic, options);
     } else {
-        if (!options.compose_file.empty())
+        if (options.uses_compose())
             throw std::invalid_argument("--compose requires a scenario with a services array");
         fields(config, {"image", "port", "endpoints", "readiness_path", "stages", "rps", "duration"});
         if (config.contains("image")) options.image = text(config["image"]);

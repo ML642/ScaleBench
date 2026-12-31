@@ -18,23 +18,48 @@ For HTTP tests, build the CLI on **Ubuntu or WSL** with a local Docker Engine ac
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y cmake g++ make git tar googletest libcurl4-openssl-dev nlohmann-json3-dev
+sudo apt-get install -y cmake g++ make git tar libcurl4-openssl-dev nlohmann-json3-dev
 git clone https://github.com/ML642/ScaleBench.git
 cd ScaleBench
 
 docker version
 docker compose version
 cmake -S . -B build/bench -DCMAKE_BUILD_TYPE=Release \
-  -DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/usr/src/googletest
+  -DBUILD_TESTING=OFF
 cmake --build build/bench -j2
 ./build/bench/scalebench --help
 ```
 
-Check that the help lists `compare`. If it is missing, see [build troubleshooting](docs/cli.md#troubleshooting). Run the remaining commands from the ScaleBench checkout.
+Check that the help lists `compare`. If it is missing, see [build troubleshooting](docs/cli.md#troubleshooting).
+
+### Run from your application folder
+
+Install the CLI once from the ScaleBench checkout. If your shell already includes `~/.local/bin` on its path, skip the export.
+
+```sh
+cmake --install build/bench --prefix "$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+In the same terminal, change to your application folder. Use a trusted Compose stack with disposable data and its normal test environment variables.
+
+```sh
+scalebench run
+```
+
+ScaleBench finds the Compose file, starts the stack, waits for readiness, prints the selected GET paths and sends 10 requests per second for 5 seconds. CPU and RAM monitoring is on. At the end it removes the temporary project. For a nonstandard filename, use `scalebench run --compose infra/stack.yml`.
+
+To compare two commits from that folder, run the following command and open `results.html`.
+
+```sh
+scalebench compare HEAD~1 HEAD --compose --report results.html
+```
+
+The first run is a smoke test. A service that answers only on `/health` measures health checks. Use [Compose labels](docs/cli.md#automatic-compose-setup) to pick an application route or [a scenario](docs/scenarios.md) for weighted requests, writes and authentication. Bind mounts and external resources can still touch shared data.
 
 ### Generate your first chart
 
-The repository includes a [demo stack](examples/compose.yaml) with Nginx, a small Python API and Redis. The command below needs two local commits containing the demo. It uses the [same traffic plan](examples/compose.json) for both.
+Back in the ScaleBench checkout, try the [demo stack](examples/compose.yaml) with Nginx, a small Python API and Redis. The command below needs two local commits containing the demo. It uses the [same traffic plan](examples/compose.json) for both.
 
 ```sh
 ./build/bench/scalebench compare HEAD~1 HEAD --repo . \
@@ -115,7 +140,7 @@ Each `compare` command measures **one pair**. For the next release, reuse the pr
 
 1. Open either HTML file locally. Click **+** in the upper right to load the other report. The viewer uses Russian labels.
 2. Select a comparison, service and metric. Choose a load stage to see individual rounds. A positive P95 change means version B took longer at the 95th percentile.
-3. Scroll to the history chart. It groups comparisons with the same project name, service, stage schedule and concurrency limit. Keep the routes, data and test conditions consistent.
+3. Scroll to the history chart. It groups comparisons with the same project name, service, stage schedule, discovery mode and concurrency limit. Keep the routes, data and test conditions consistent.
 
 Use a different `--project` name for each application. The [report viewer](docs/cli.md#interactive-comparison-reports) can open several projects in one tab. Reloading the page clears the extra files from that view.
 

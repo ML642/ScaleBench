@@ -10,6 +10,8 @@
 
 namespace scalebench {
 
+std::string find_compose_file(const std::string& directory);
+
 struct ComposeRevision {
     std::string root;
     std::string service; // Empty when the entire Compose file is versioned.
@@ -22,7 +24,7 @@ public:
     ComposeProject& operator=(const ComposeProject&) = delete;
     ~ComposeProject();
 
-    std::vector<HttpTarget> start(const std::vector<ServiceConfig>& services,
+    std::vector<HttpTarget> start(Options& options,
                                   const volatile std::sig_atomic_t& interrupted,
                                   const ComposeRevision& revision = {});
     const std::vector<std::string>& containers() const { return containers_; }
@@ -35,6 +37,7 @@ private:
     std::string comparison_override_;
     std::vector<std::string> containers_;
     bool started_ = false;
+    bool quiet_ = false;
 };
 
 }

@@ -28,6 +28,10 @@ namespace scalebench {
         Mode mode = Mode::Run;
         std::string image;
         std::string compose_file;
+        bool find_compose = false;
+        bool discover_http = false;
+        bool uses_compose() const { return find_compose || !compose_file.empty(); }
+        int readiness_timeout = 15;
         std::string compose_service;
         std::string report;
         std::string project;

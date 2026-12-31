@@ -26,7 +26,9 @@ public:
                int concurrency);
     ~HttpClient();
     void wait_ready(std::size_t replica, const Endpoint& probe, const std::string& name,
-                    const volatile std::sig_atomic_t& interrupted);
+                    const volatile std::sig_atomic_t& interrupted, int timeout);
+    static std::string discover_path(const std::string& origin, const std::string& name,
+                                     const volatile std::sig_atomic_t& interrupted, int timeout);
     bool available() const { return !available_.empty(); }
     bool busy() const { return available_.size() != handles_.size(); }
     void send(std::size_t replica, const ScheduledRequest& scheduled);

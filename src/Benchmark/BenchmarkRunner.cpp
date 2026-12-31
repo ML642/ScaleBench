@@ -31,9 +31,9 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
             const auto index = targets[i].service;
             const auto& service = opts.services.at(index);
             replicas[index].push_back(i);
-            client.wait_ready(i, service.readiness, service.name, interrupted);
+            client.wait_ready(i, service.readiness, service.name, interrupted, opts.readiness_timeout);
         } else {
-            client.wait_ready(i, traffic.readiness, "replica " + std::to_string(i), interrupted);
+            client.wait_ready(i, traffic.readiness, "replica " + std::to_string(i), interrupted, opts.readiness_timeout);
         }
     }
     if (interrupted) return {};
@@ -153,12 +153,13 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
 
 Trial run_benchmark(const Options& options, const volatile std::sig_atomic_t& interrupted) {
     auto strategy = make_strategy(Strategy::RoundRobin);
-    if (!options.compose_file.empty()) {
-        ComposeProject project(options.compose_file);
-        auto targets = project.start(options.services, interrupted);
+    if (options.uses_compose()) {
+        auto run = options;
+        ComposeProject project(run.find_compose ? find_compose_file(".") : run.compose_file);
+        auto targets = project.start(run, interrupted);
         if (interrupted) return {};
-        std::cout << "Combined load | " << options.traffic.describe() << std::endl;
-        auto result = run_trial(targets, options, project.containers(), *strategy, interrupted);
+        std::cout << "Combined load | " << run.traffic.describe() << std::endl;
+        auto result = run_trial(targets, run, project.containers(), *strategy, interrupted);
         project.stop();
         return result;
     }
