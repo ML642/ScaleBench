@@ -57,7 +57,7 @@ Run this command from the same folder, then open `results.html` to compare the t
 scalebench compare HEAD~1 HEAD --compose --report results.html
 ```
 
-To share the results in your README, copy the Markdown table printed at the end of the comparison.
+To share the results in your README, copy the [Markdown table](docs/cli.md#markdown-table-for-your-readme) printed at the end of the comparison.
 
 Automatic discovery skips services that answer only health checks. If only a homepage is available, the CLI warns before testing it. Check the printed routes and seed representative test data. A 2xx response can contain an empty result. Use [Compose labels](docs/cli.md#automatic-compose-setup) to pick an application route or [a scenario](docs/scenarios.md) for weighted requests, writes and authentication. Bind mounts and external resources can still touch shared data.
 

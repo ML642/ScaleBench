@@ -183,6 +183,21 @@ Without Compose, ScaleBench resolves the revisions once, feeds a Git archive of 
 
 **Delta = candidate − baseline.** If P95 goes from 40 ms to 55 ms, the table shows +15 ms. A positive throughput delta means more transfers finished per second. Repeat a comparison before attributing a small change to code. Background tasks, caches and CPU contention can affect the measurements.
 
+### Markdown table for your README
+
+From your application's Compose folder, run `scalebench compare HEAD~1 HEAD --compose`. Copy the table below the terminal heading `Overall comparison for README (Markdown)` into your README. The first row is the baseline commit and the second is the candidate.
+
+This example uses illustrative values.
+
+```markdown
+| Commit | Throughput (RPS) | P95 (ms) | Failed | Unsent |
+| --- | ---: | ---: | ---: | ---: |
+| `a24e16f96b82` | 99.87 | 42.31 | 0 | 0 |
+| `b78543c29f61` | 99.92 | 28.74 | 0 | 0 |
+```
+
+Throughput counts all completed requests per second, including failures. With multiple rounds, throughput and P95 are medians, and the failure and unsent counts are totals.
+
 ### Compare Compose stacks
 
 Use a local Git repository, `tar`, Docker Engine and Docker Compose with support for `--wait`, `!reset` and `!override`. Pick one of two ways to supply the stack.
