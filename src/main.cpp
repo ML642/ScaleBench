@@ -26,6 +26,7 @@ int main(int argc, char** argv) {
                      "  From an app folder, run finds public GET routes and monitors containers.\n"
                      "  Automatic Compose load: 10, 50, 100, 200 RPS for 5 seconds each.\n"
                      "scalebench capacity [--compose [FILE] | --image IMAGE] [--config FILE]\n"
+                     "  Estimate the highest sustainable RPS. Each rate must pass two trials.\n"
                      "  --start-rps 50 --max-rps 1000 --precision 10 --duration 5\n"
                      "  --p95-ms 200 --max-error-rate 1 (percent) --concurrency 128\n"
                      "scalebench compare BASE CANDIDATE [--repo DIR] [options]\n"

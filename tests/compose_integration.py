@@ -135,6 +135,12 @@ HTTPServer(('0.0.0.0', 8080), Slow).serve_forever()
         self.assertEqual(len(data["rows"]), 9)
         self.assertEqual(data["rows"][0]["a"]["summary"]["completed"], 10)
         self.assertEqual(data["rows"][0]["b"]["summary"]["failed"], 5)
+        markdown = output.split("Overall comparison for README (Markdown)\n", 1)[1]
+        for revision, series in [("base", "a"), ("candidate", "b")]:
+            summary = data["rows"][0][series]["summary"]
+            row = (f"| `{data[revision][:12]}` | {summary['throughput']:.2f} | "
+                   f"{summary['p95']:.2f} | {summary['failed']} | {summary['unsent']} |")
+            self.assertIn(row, markdown.splitlines())
         stage = next(x for x in data["rows"] if x["stage"] == 2 and x["service"] == "web")
         self.assertEqual(stage["b"]["summary"]["failed"], 3)
         self.assertEqual(stage["a"]["summary"]["failed"], 0)

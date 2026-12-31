@@ -134,6 +134,18 @@ bool report_results(const Options& options, const std::string& base, const std::
         }
         write_comparison_report(options, base, candidate, rows, details);
     }
+    std::cout << "\nOverall comparison for README (Markdown)\n\n"
+              << "| Commit | Throughput (RPS) | P95 (ms) | Failed | Unsent |\n"
+              << "| --- | ---: | ---: | ---: | ---: |\n";
+    auto print_revision = [](const std::string& commit, const BenchmarkResult& result) {
+        std::cout << "| `" << commit.substr(0, 12) << "` | " << std::fixed
+                  << std::setprecision(2) << result.throughput << " | ";
+        if (result.completed) std::cout << result.p95;
+        else std::cout << "n/a";
+        std::cout << " | " << result.failed << " | " << result.unsent << " |\n";
+    };
+    print_revision(base, overall.baseline.summary);
+    print_revision(candidate, overall.candidate.summary);
     return passed;
 }
 
