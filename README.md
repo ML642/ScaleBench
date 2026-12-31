@@ -4,7 +4,9 @@ ScaleBench is a C++20 CLI that runs the same HTTP workload against two Git revis
 
 [Quick start](#quick-start) · [Test your project](#compare-your-own-project) · [Compare more versions](#compare-three-or-more-versions) · [CLI reference](docs/cli.md) · [Contributing](#contributing) · [CI status](https://github.com/ML642/ScaleBench/actions/workflows/ci.yml)
 
-![Movie Reservation throughput across two commits at 10, 50, 100 and 200 target RPS.](docs/benchmarks/movie-reservation.svg)
+![Movie Reservation capacity with a 200 ms P95 limit. Commit eb8db45 confirmed 312 RPS and commit 1063452 confirmed 281 RPS.](docs/benchmarks/movie-reservation-capacity.svg)
+
+Each bar shows the highest target that passed two five-second trials in one local capacity search per commit. The next tested rates, 343 and 312 RPS respectively, exceeded the P95 limit. [See every trial](docs/benchmarks/movie-reservation-capacity.csv).
 
 [Try the Movie Reservation demo](https://ml642.github.io/ScaleBench/) · [Open the interactive report](https://ml642.github.io/ScaleBench/benchmarks/movie-reservation.html) · [More measurements from MapaBY](#mapaby-results)
 

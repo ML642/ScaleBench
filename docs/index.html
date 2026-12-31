@@ -25,12 +25,16 @@ ol{padding-left:26px}li{padding:0 0 14px 5px}pre{padding:16px;border-radius:6px;
 </header>
 <section aria-labelledby="example">
 <h2 id="example">Movie Reservation</h2>
-<p>Both commits completed all 1,800 requests to the comments and seat availability routes. At 200 RPS, P95 latency was 10.22 ms on <code>eb8db45</code> and 20.59 ms on <code>1063452</code>.</p>
+<p>On the same host, <code>eb8db45</code> confirmed 312 RPS and <code>1063452</code> confirmed 281 RPS. The next tested rates were 343 and 312 RPS, respectively. Both exceeded the 200 ms P95 limit.</p>
 <figure>
-<img src="benchmarks/movie-reservation.svg" alt="Measured throughput of the two Movie Reservation commits. Exact values are also in the linked report.">
-<figcaption>One local Docker Compose run per commit, five seconds at each target rate. Both versions sustained the highest tested rate during that window, with zero failed or unsent requests.</figcaption>
+<img src="benchmarks/movie-reservation-capacity.svg" alt="Highest confirmed target in the local capacity search. Baseline 312 RPS, candidate 281 RPS.">
+<figcaption>One local capacity search per commit. Each bar is the highest target that passed two five-second trials with P95 at or below 200 ms, at most 1% errors, and successful throughput of at least 99% of target.</figcaption>
 </figure>
-<a href="benchmarks/movie-reservation.html">Explore the interactive report</a> · <a href="benchmarks/movie-reservation.svg">Open the README chart</a>
+<a href="benchmarks/movie-reservation-capacity.csv">Capacity trials (CSV)</a> · <a href="benchmarks/movie-reservation.html">Fixed-load comparison (HTML)</a>
+<details><summary>Repeat the capacity measurement</summary>
+<p>Run this command in a clean checkout of each commit on the same host. The example uses the automatically discovered comments and seat availability routes.</p>
+<pre><code>scalebench capacity --start-rps 250 --max-rps 1000 --precision 50 --duration 5</code></pre>
+</details>
 </section>
 <section aria-labelledby="try-it">
 <h2 id="try-it">Try it on your project</h2>
