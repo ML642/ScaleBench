@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>ScaleBench · Version comparison</title>
+<style>
+:root{color-scheme:light;--text:#142f3a;--sub:#546672;--line:#dce4e7;--a:#465fb0;--b:#007f6d;--paper:#fff}
+*{box-sizing:border-box}
+body{margin:0;color:var(--text);background:#f3f6f7;font:15px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,nav{width:min(1140px,94%);margin:auto}
+header{background:#102e39;color:white}
+nav,.heading,.legend,.bar,.plotrow,.title{display:flex;align-items:center;gap:14px}
+nav,.title,.heading{justify-content:space-between;flex-wrap:wrap}
+nav{padding:18px 0}
+.brand{font-size:20px;letter-spacing:-.7px;font-weight:700;display:flex;align-items:center;gap:10px}
+button,select{font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:inherit;background:white}
+nav button{background:#234651;border-color:#44636b;color:white;font-size:14px}
+nav button:hover{background:#305761}
+:focus-visible{outline:3px solid #ee9a40;outline-offset:3px}
+main{padding:26px 0 42px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.2;letter-spacing:-1.3px;overflow-wrap:anywhere}
+h2{font-size:21px;letter-spacing:-.45px}
+small,p,.muted{color:var(--sub);font-size:14px}
+.title{padding:4px 0 22px}
+.title p{margin-top:5px}
+.legend{gap:20px;flex-wrap:wrap;font-size:14px}
+.legend>div{border-left:4px solid var(--a);padding-left:12px}
+.legend>div+div{border-color:var(--b)}
+code{display:block;font:600 16px/1.5 Consolas,monospace}
+.filters{display:grid;grid-template-columns:1.8fr 1fr 1.15fr;gap:16px}
+.filters label{font-size:13px;font-weight:600;min-width:0}
+select{max-width:100%;font-size:14px}
+.filters select{margin-top:5px;display:block;width:100%;font-weight:400}
+section,.card{border:1px solid var(--line);border-radius:14px;background:var(--paper)}
+section{padding:22px 24px;margin-top:16px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
+.card{padding:16px;text-align:left;overflow-wrap:anywhere}
+.card[aria-pressed=true]{border-color:#258d7b;box-shadow:inset 0 0 0 1px #258d7b;background:#f4fffb}
+.card small{display:block;font-size:13px}
+.card strong{display:block;font-size:clamp(18px,2.1vw,26px);font-weight:650;margin:4px 0;letter-spacing:-.6px}
+.card em{font-size:14px;font-weight:600;font-style:normal;display:inline-block;margin-left:6px;letter-spacing:0}
+.better{color:#00725a}
+.worse{color:#ae4034}
+#caption{margin-top:6px}
+#chart{margin:14px 0}
+.plotrow{padding:14px 0;border-top:1px solid var(--line)}
+.axis{width:125px;font-weight:600;overflow-wrap:anywhere}
+.axis small{display:block;font-weight:400;font-size:12px}
+.pair{flex:1;min-width:0}
+.bar{gap:10px;font-size:14px}
+.bar+.bar{margin-top:7px}
+.bar b{color:var(--a)}
+.bar.candidate b{color:var(--b)}
+.track{background:#edf1f3;border-radius:4px;flex:1;height:16px}
+.track i{display:block;height:100%;border-radius:4px;background:var(--a)}
+.candidate .track i{background:var(--b)}
+.bar span{font-weight:600;text-align:right;width:84px}
+.plotrow>strong{font-size:16px;width:98px;text-align:right}
+.note{padding:11px 14px;background:#edf5f5;border-radius:8px;font-size:13px}
+.scroll{overflow-x:auto;margin-top:12px}
+table{width:100%;font-size:14px;border-collapse:collapse;white-space:nowrap}
+td,th{padding:9px 12px;text-align:right;border-bottom:1px solid var(--line)}
+th{font-size:13px;font-weight:600;color:var(--sub);background:#f4f7f8}
+td:first-child,th:first-child{text-align:left}
+tbody tr:hover{background:#eff6f6}
+tbody tr:last-child td{border-bottom:0}
+#message{color:#a63628}
+footer{padding:16px 4px;font-size:13px;color:var(--sub);overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:750px){
+ main{padding-top:16px}.filters{grid-template-columns:1fr 1fr;gap:10px}.filters label:first-child{grid-column:span 2}
+ .cards{grid-template-columns:1fr 1fr;gap:8px}.card{padding:12px}.card em{display:block;margin-left:0}
+ section{padding:16px}.plotrow{gap:8px;display:grid;grid-template-columns:1fr 80px}
+ .axis{width:auto}.axis small{display:inline;margin-left:8px}.pair{grid-row:2;grid-column:span 2}.bar span{width:72px}
+ .plotrow>strong{width:auto}.heading{gap:8px}.brand{font-size:17px}nav button{padding:8px;font-size:12px}
+}
+@media print{body{background:white}nav button,.filters{display:none}section,.card,.plotrow{break-inside:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header><nav>
+<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="6" height="10" x="1" y="16" rx="2" fill="#68b8cb"/><rect width="6" height="18" x="11" y="8" rx="2" fill="#6ad9bf"/><rect width="6" height="24" x="21" y="2" rx="2" fill="#e1fff6"/></svg>ScaleBench</div>
+<button id="add">＋ Add reports</button><input id="files" type="file" accept=".html,.htm" multiple hidden>
+</nav></header>
+<main>
+<noscript>Enable JavaScript to view the charts.</noscript>
+<div class="title">
+<div><h1 id="project"></h1><p id="subtitle"></p></div>
+<div class="legend"><div>A · Baseline<code id="base"></code></div><div>B · Candidate<code id="candidate"></code></div></div>
+</div>
+<div class="filters">
+<label>Comparison<select id="report"></select></label>
+<label>Service<select id="scope"></select></label>
+<label>Stack load<select id="stage"></select></label>
+</div>
+<p role="alert" id="message"></p>
+<div class="cards" id="cards"></div>
+<section id="routesSection" hidden>
+<h2>Measured routes</h2>
+<p>Totals cover all stages and rounds. Readiness and discovery requests are excluded.</p>
+<div class="scroll"><table><thead><tr><th>Service</th><th>GET</th><th>Completed A / B</th><th>Failed A / B</th><th>Unsent A / B</th><th>P95 A / B, ms</th></tr></thead><tbody id="routes"></tbody></table></div>
+</section>
+<section id="checksSection" hidden>
+<h2>Overall CI checks</h2>
+<div class="scroll"><table><thead><tr><th>Metric</th><th>Threshold</th><th>Regression</th><th>Result</th></tr></thead><tbody id="checks"></tbody></table></div>
+<p class="note">A positive value means higher latency or lower throughput. Failed or unsent requests and zero baselines make a check inconclusive.</p>
+</section>
+<section>
+<div class="heading"><h2 id="chartTitle"></h2><select id="metric" aria-label="Chart metric"></select></div>
+<p id="caption"></p>
+<div id="chart" aria-live="polite"></div>
+<p class="note" id="note"></p>
+</section>
+<section>
+<h2>Version summary</h2>
+<div class="scroll"><table><thead><tr><th>Metric</th><th>A</th><th>B</th><th>Delta B − A</th><th>Change</th></tr></thead><tbody id="metrics"></tbody></table></div>
+</section>
+<section id="resourcesSection" hidden>
+<h2>Container usage across all stages</h2>
+<div class="scroll"><table><thead><tr><th>Container</th><th>Version</th><th>Round</th><th>Samples</th><th>CPU avg / peak, %</th><th>RAM avg / peak, MiB</th></tr></thead><tbody id="resources"></tbody></table></div>
+<p class="note">Includes dependencies. 100% CPU represents one core. Brief peaks between samples may be missed.</p>
+</section>
+<section id="historySection" hidden>
+<h2 id="historyTitle"></h2>
+<p>History shows the same service and schedule. Check that the data, routes and test conditions match before comparing results.</p>
+<div id="history"></div>
+</section>
+<footer>This report is self-contained. Use Add reports to open more files locally. Reloading the page clears the extra reports.</footer>
+</main>
+<script type="application/json" id="scalebench-data">{"base":"eb8db4559600921385b1942596e2d5890389dfc7","candidate":"1063452c37e383dbbf3ba6a5a96b383561edfba9","concurrency":32,"discovery":true,"format":"scalebench-1","project":"Movie Reservation","resources":[{"container":"scalebench-3893853775-2635935060-engagement-1","cpu":15.302222222222223,"memory":59.94555555555556,"peakCpu":40.43,"peakMemory":71.72,"round":1,"samples":9,"version":"A"},{"container":"scalebench-3893853775-2635935060-gateway-1","cpu":5.9944444444444445,"memory":24.89666666666667,"peakCpu":18.09,"peakMemory":26.31,"round":1,"samples":9,"version":"A"},{"container":"scalebench-3893853775-2635935060-identity-1","cpu":0.22000000000000003,"memory":44.336666666666666,"peakCpu":0.41,"peakMemory":44.61,"round":1,"samples":9,"version":"A"},{"container":"scalebench-3893853775-2635935060-mongo-1","cpu":7.301111111111111,"memory":132.6,"peakCpu":18.99,"peakMemory":133.0,"round":1,"samples":9,"version":"A"},{"container":"scalebench-3893853775-2635935060-rabbitmq-1","cpu":29.33555555555556,"memory":181.36666666666667,"peakCpu":109.01,"peakMemory":216.9,"round":1,"samples":9,"version":"A"},{"container":"scalebench-3893853775-2635935060-registration-worker-1","cpu":0.13,"memory":9.035444444444446,"peakCpu":1.17,"peakMemory":11.0,"round":1,"samples":9,"version":"A"},{"container":"scalebench-3893853775-2635935060-reservation-1","cpu":16.384444444444444,"memory":79.57222222222222,"peakCpu":42.51,"peakMemory":92.82,"round":1,"samples":9,"version":"A"},{"container":"scalebench-2608042542-2348429958-engagement-1","cpu":17.043333333333333,"memory":59.98111111111111,"peakCpu":47.8,"peakMemory":71.71,"round":1,"samples":9,"version":"B"},{"container":"scalebench-2608042542-2348429958-gateway-1","cpu":6.713333333333333,"memory":21.018888888888885,"peakCpu":19.68,"peakMemory":22.41,"round":1,"samples":9,"version":"B"},{"container":"scalebench-2608042542-2348429958-identity-1","cpu":0.25,"memory":35.86666666666666,"peakCpu":0.5,"peakMemory":36.04,"round":1,"samples":9,"version":"B"},{"container":"scalebench-2608042542-2348429958-mongo-1","cpu":8.232222222222221,"memory":103.03333333333333,"peakCpu":21.0,"peakMemory":103.7,"round":1,"samples":9,"version":"B"},{"container":"scalebench-2608042542-2348429958-rabbitmq-1","cpu":32.11111111111111,"memory":140.15555555555554,"peakCpu":126.11,"peakMemory":142.7,"round":1,"samples":9,"version":"B"},{"container":"scalebench-2608042542-2348429958-registration-worker-1","cpu":0.20666666666666667,"memory":8.973555555555556,"peakCpu":1.86,"peakMemory":11.01,"round":1,"samples":9,"version":"B"},{"container":"scalebench-2608042542-2348429958-reservation-1","cpu":19.504444444444445,"memory":50.056666666666665,"peakCpu":48.0,"peakMemory":61.83,"round":1,"samples":9,"version":"B"}],"routes":[{"a":{"average":4.774583333333334,"completed":600,"failed":0,"p95":10.221,"p99":22.639,"throughput":29.997846252132096,"unsent":0},"b":{"average":6.666961666666664,"completed":600,"failed":0,"p95":18.964,"p99":44.573,"throughput":29.9985899522776,"unsent":0},"path":"/api/comments/:movieId","service":"engagement"},{"a":{"average":6.355853333333334,"completed":300,"failed":0,"p95":12.628,"p99":19.377,"throughput":14.998923126066048,"unsent":0},"b":{"average":7.774916666666666,"completed":300,"failed":0,"p95":17.928,"p99":33.885,"throughput":14.9992949761388,"unsent":0},"path":"/api/comments/:movieId","service":"gateway"},{"a":{"average":6.256086666666664,"completed":300,"failed":0,"p95":12.639,"p99":18.091,"throughput":14.998923126066048,"unsent":0},"b":{"average":8.056456666666664,"completed":300,"failed":0,"p95":18.694,"p99":30.118,"throughput":14.9992949761388,"unsent":0},"path":"/api/reservation/seats","service":"gateway"},{"a":{"average":4.6835216666666675,"completed":600,"failed":0,"p95":9.053,"p99":17.694,"throughput":29.997846252132096,"unsent":0},"b":{"average":5.954143333333332,"completed":600,"failed":0,"p95":13.133,"p99":22.796,"throughput":29.9985899522776,"unsent":0},"path":"/api/reservation/seats","service":"reservation"}],"rows":[{"a":{"rounds":[{"average":5.254691666666668,"completed":1800,"failed":0,"p95":11.022,"p99":19.911,"throughput":89.99353875639629,"unsent":0}],"summary":{"average":5.254691666666668,"completed":1800,"failed":0,"p95":11.022,"p99":19.911,"throughput":89.99353875639629,"unsent":0}},"b":{"rounds":[{"average":6.845597222222214,"completed":1800,"failed":0,"p95":16.654,"p99":33.996,"throughput":89.99576985683281,"unsent":0}],"summary":{"average":6.845597222222214,"completed":1800,"failed":0,"p95":16.654,"p99":33.996,"throughput":89.99576985683281,"unsent":0}},"service":"","stage":0},{"a":{"rounds":[{"average":6.07738,"completed":50,"failed":0,"p95":17.635,"p99":30.058,"throughput":10.0,"unsent":0}],"summary":{"average":6.07738,"completed":50,"failed":0,"p95":17.635,"p99":30.058,"throughput":10.0,"unsent":0}},"b":{"rounds":[{"average":8.564960000000001,"completed":50,"failed":0,"p95":51.176,"p99":91.227,"throughput":10.0,"unsent":0}],"summary":{"average":8.564960000000001,"completed":50,"failed":0,"p95":51.176,"p99":91.227,"throughput":10.0,"unsent":0}},"service":"","stage":1},{"a":{"rounds":[{"average":4.2878359999999995,"completed":250,"failed":0,"p95":8.135,"p99":11.263,"throughput":50.0,"unsent":0}],"summary":{"average":4.2878359999999995,"completed":250,"failed":0,"p95":8.135,"p99":11.263,"throughput":50.0,"unsent":0}},"b":{"rounds":[{"average":6.476735999999993,"completed":250,"failed":0,"p95":11.302,"p99":16.331,"throughput":50.0,"unsent":0}],"summary":{"average":6.476735999999993,"completed":250,"failed":0,"p95":11.302,"p99":16.331,"throughput":50.0,"unsent":0}},"service":"","stage":2},{"a":{"rounds":[{"average":5.736014000000001,"completed":500,"failed":0,"p95":13.597,"p99":33.466,"throughput":100.0,"unsent":0}],"summary":{"average":5.736014000000001,"completed":500,"failed":0,"p95":13.597,"p99":33.466,"throughput":100.0,"unsent":0}},"b":{"rounds":[{"average":4.990324000000003,"completed":500,"failed":0,"p95":9.845,"p99":16.396,"throughput":100.0,"unsent":0}],"summary":{"average":4.990324000000003,"completed":500,"failed":0,"p95":9.845,"p99":16.396,"throughput":100.0,"unsent":0}},"service":"","stage":3},{"a":{"rounds":[{"average":5.214610000000002,"completed":1000,"failed":0,"p95":10.221,"p99":16.195,"throughput":200.0,"unsent":0}],"summary":{"average":5.214610000000002,"completed":1000,"failed":0,"p95":10.221,"p99":16.195,"throughput":200.0,"unsent":0}},"b":{"rounds":[{"average":7.779480999999999,"completed":1000,"failed":0,"p95":20.593,"p99":35.856,"throughput":200.0,"unsent":0}],"summary":{"average":7.779480999999999,"completed":1000,"failed":0,"p95":20.593,"p99":35.856,"throughput":200.0,"unsent":0}},"service":"","stage":4},{"a":{"rounds":[{"average":4.774583333333334,"completed":600,"failed":0,"p95":10.221,"p99":22.639,"throughput":29.997846252132096,"unsent":0}],"summary":{"average":4.774583333333334,"completed":600,"failed":0,"p95":10.221,"p99":22.639,"throughput":29.997846252132096,"unsent":0}},"b":{"rounds":[{"average":6.666961666666664,"completed":600,"failed":0,"p95":18.964,"p99":44.573,"throughput":29.9985899522776,"unsent":0}],"summary":{"average":6.666961666666664,"completed":600,"failed":0,"p95":18.964,"p99":44.573,"throughput":29.9985899522776,"unsent":0}},"service":"engagement","stage":0},{"a":{"rounds":[{"average":4.382,"completed":17,"failed":0,"p95":11.928,"p99":11.928,"throughput":3.4,"unsent":0}],"summary":{"average":4.382,"completed":17,"failed":0,"p95":11.928,"p99":11.928,"throughput":3.4,"unsent":0}},"b":{"rounds":[{"average":7.041764705882353,"completed":17,"failed":0,"p95":51.176,"p99":51.176,"throughput":3.4,"unsent":0}],"summary":{"average":7.041764705882353,"completed":17,"failed":0,"p95":51.176,"p99":51.176,"throughput":3.4,"unsent":0}},"service":"engagement","stage":1},{"a":{"rounds":[{"average":3.7273253012048193,"completed":83,"failed":0,"p95":6.029,"p99":12.882,"throughput":16.6,"unsent":0}],"summary":{"average":3.7273253012048193,"completed":83,"failed":0,"p95":6.029,"p99":12.882,"throughput":16.6,"unsent":0}},"b":{"rounds":[{"average":6.014156626506023,"completed":83,"failed":0,"p95":9.399,"p99":14.273,"throughput":16.6,"unsent":0}],"summary":{"average":6.014156626506023,"completed":83,"failed":0,"p95":9.399,"p99":14.273,"throughput":16.6,"unsent":0}},"service":"engagement","stage":2},{"a":{"rounds":[{"average":5.34302994011976,"completed":167,"failed":0,"p95":13.543,"p99":44.104,"throughput":33.4,"unsent":0}],"summary":{"average":5.34302994011976,"completed":167,"failed":0,"p95":13.543,"p99":44.104,"throughput":33.4,"unsent":0}},"b":{"rounds":[{"average":4.53282634730539,"completed":167,"failed":0,"p95":9.173,"p99":19.505,"throughput":33.4,"unsent":0}],"summary":{"average":4.53282634730539,"completed":167,"failed":0,"p95":9.173,"p99":19.505,"throughput":33.4,"unsent":0}},"service":"engagement","stage":3},{"a":{"rounds":[{"average":4.770576576576576,"completed":333,"failed":0,"p95":9.423,"p99":22.639,"throughput":66.6,"unsent":0}],"summary":{"average":4.770576576576576,"completed":333,"failed":0,"p95":9.423,"p99":22.639,"throughput":66.6,"unsent":0}},"b":{"rounds":[{"average":7.880810810810814,"completed":333,"failed":0,"p95":23.585,"p99":46.182,"throughput":66.6,"unsent":0}],"summary":{"average":7.880810810810814,"completed":333,"failed":0,"p95":23.585,"p99":46.182,"throughput":66.6,"unsent":0}},"service":"engagement","stage":4},{"a":{"rounds":[{"average":6.305969999999997,"completed":600,"failed":0,"p95":12.639,"p99":19.377,"throughput":29.997846252132096,"unsent":0}],"summary":{"average":6.305969999999997,"completed":600,"failed":0,"p95":12.639,"p99":19.377,"throughput":29.997846252132096,"unsent":0}},"b":{"rounds":[{"average":7.9156866666666685,"completed":600,"failed":0,"p95":18.328,"p99":32.795,"throughput":29.9985899522776,"unsent":0}],"summary":{"average":7.9156866666666685,"completed":600,"failed":0,"p95":18.328,"p99":32.795,"throughput":29.9985899522776,"unsent":0}},"service":"gateway","stage":0},{"a":{"rounds":[{"average":7.6149375,"completed":16,"failed":0,"p95":30.058,"p99":30.058,"throughput":3.2,"unsent":0}],"summary":{"average":7.6149375,"completed":16,"failed":0,"p95":30.058,"p99":30.058,"throughput":3.2,"unsent":0}},"b":{"rounds":[{"average":9.079375,"completed":16,"failed":0,"p95":53.567,"p99":53.567,"throughput":3.2,"unsent":0}],"summary":{"average":9.079375,"completed":16,"failed":0,"p95":53.567,"p99":53.567,"throughput":3.2,"unsent":0}},"service":"gateway","stage":1},{"a":{"rounds":[{"average":5.179345238095238,"completed":84,"failed":0,"p95":9.021,"p99":12.628,"throughput":16.8,"unsent":0}],"summary":{"average":5.179345238095238,"completed":84,"failed":0,"p95":9.021,"p99":12.628,"throughput":16.8,"unsent":0}},"b":{"rounds":[{"average":7.8249166666666685,"completed":84,"failed":0,"p95":13.724,"p99":21.213,"throughput":16.8,"unsent":0}],"summary":{"average":7.8249166666666685,"completed":84,"failed":0,"p95":13.724,"p99":21.213,"throughput":16.8,"unsent":0}},"service":"gateway","stage":2},{"a":{"rounds":[{"average":6.901572289156624,"completed":166,"failed":0,"p95":16.073,"p99":53.474,"throughput":33.2,"unsent":0}],"summary":{"average":6.901572289156624,"completed":166,"failed":0,"p95":16.073,"p99":53.474,"throughput":33.2,"unsent":0}},"b":{"rounds":[{"average":6.021349397590362,"completed":166,"failed":0,"p95":11.367,"p99":17.122,"throughput":33.2,"unsent":0}],"summary":{"average":6.021349397590362,"completed":166,"failed":0,"p95":11.367,"p99":17.122,"throughput":33.2,"unsent":0}},"service":"gateway","stage":3},{"a":{"rounds":[{"average":6.230589820359279,"completed":334,"failed":0,"p95":12.001,"p99":16.195,"throughput":66.8,"unsent":0}],"summary":{"average":6.230589820359279,"completed":334,"failed":0,"p95":12.001,"p99":16.195,"throughput":66.8,"unsent":0}},"b":{"rounds":[{"average":8.824266467065867,"completed":334,"failed":0,"p95":21.404,"p99":33.996,"throughput":66.8,"unsent":0}],"summary":{"average":8.824266467065867,"completed":334,"failed":0,"p95":21.404,"p99":33.996,"throughput":66.8,"unsent":0}},"service":"gateway","stage":4},{"a":{"rounds":[{"average":4.6835216666666675,"completed":600,"failed":0,"p95":9.053,"p99":17.694,"throughput":29.997846252132096,"unsent":0}],"summary":{"average":4.6835216666666675,"completed":600,"failed":0,"p95":9.053,"p99":17.694,"throughput":29.997846252132096,"unsent":0}},"b":{"rounds":[{"average":5.954143333333332,"completed":600,"failed":0,"p95":13.133,"p99":22.796,"throughput":29.9985899522776,"unsent":0}],"summary":{"average":5.954143333333332,"completed":600,"failed":0,"p95":13.133,"p99":22.796,"throughput":29.9985899522776,"unsent":0}},"service":"reservation","stage":0},{"a":{"rounds":[{"average":6.325647058823529,"completed":17,"failed":0,"p95":21.2,"p99":21.2,"throughput":3.4,"unsent":0}],"summary":{"average":6.325647058823529,"completed":17,"failed":0,"p95":21.2,"p99":21.2,"throughput":3.4,"unsent":0}},"b":{"rounds":[{"average":9.604,"completed":17,"failed":0,"p95":91.227,"p99":91.227,"throughput":3.4,"unsent":0}],"summary":{"average":9.604,"completed":17,"failed":0,"p95":91.227,"p99":91.227,"throughput":3.4,"unsent":0}},"service":"reservation","stage":1},{"a":{"rounds":[{"average":3.9460963855421674,"completed":83,"failed":0,"p95":7.399,"p99":10.347,"throughput":16.6,"unsent":0}],"summary":{"average":3.9460963855421674,"completed":83,"failed":0,"p95":7.399,"p99":10.347,"throughput":16.6,"unsent":0}},"b":{"rounds":[{"average":5.5748915662650615,"completed":83,"failed":0,"p95":9.836,"p99":12.013,"throughput":16.6,"unsent":0}],"summary":{"average":5.5748915662650615,"completed":83,"failed":0,"p95":9.836,"p99":12.013,"throughput":16.6,"unsent":0}},"service":"reservation","stage":2},{"a":{"rounds":[{"average":4.970419161676644,"completed":167,"failed":0,"p95":10.753,"p99":31.467,"throughput":33.4,"unsent":0}],"summary":{"average":4.970419161676644,"completed":167,"failed":0,"p95":10.753,"p99":31.467,"throughput":33.4,"unsent":0}},"b":{"rounds":[{"average":4.42297005988024,"completed":167,"failed":0,"p95":8.225,"p99":16.396,"throughput":33.4,"unsent":0}],"summary":{"average":4.42297005988024,"completed":167,"failed":0,"p95":8.225,"p99":16.396,"throughput":33.4,"unsent":0}},"service":"reservation","stage":3},{"a":{"rounds":[{"average":4.639612612612611,"completed":333,"failed":0,"p95":9.381,"p99":11.204,"throughput":66.6,"unsent":0}],"summary":{"average":4.639612612612611,"completed":333,"failed":0,"p95":9.381,"p99":11.204,"throughput":66.6,"unsent":0}},"b":{"rounds":[{"average":6.630228228228228,"completed":333,"failed":0,"p95":16.002,"p99":29.417,"throughput":66.6,"unsent":0}],"summary":{"average":6.630228228228228,"completed":333,"failed":0,"p95":16.002,"p99":29.417,"throughput":66.6,"unsent":0}},"service":"reservation","stage":4}],"stages":[{"rps":10,"seconds":5},{"rps":50,"seconds":5},{"rps":100,"seconds":5},{"rps":200,"seconds":5}],"timestamp":1798721974}</script>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const reports = [JSON.parse(el('scalebench-data').textContent)];
+const fields = {
+  p95:['P95','ms',-1], p99:['P99','ms',-1], average:['Mean latency','ms',-1],
+  throughput:['Throughput','RPS',1], coverage:['Plan served','%',1],
+  completed:['Completed','',1], failed:['Failed','',-1], unsent:['Unsent','',-1]
+};
+const longDate = time => new Date(time*1000).toLocaleString('en-US');
+const sha = hash => hash.slice(0,8);
+const num = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+const fmt = x => x == null ? '—' : num.format(x);
+const signed = x => x == null ? '—' : (x>0?'+':'')+fmt(x);
+const delta = (a,b) => a==null || b==null ? null : b-a;
+const percent = (a,b) => a && b!=null ? signed((b-a)*100/a)+'%' : '—';
+const state = (a,b,key) => {
+  const change = delta(a,b)*fields[key][2];
+  return change>0 ? 'better' : change<0 ? 'worse' : '';
+};
+const current = () => reports[Number(el('report').value)];
+const metric = (row,key) => key==='coverage'
+  ? (row.completed+row.unsent ? 100*(row.completed-row.failed)/(row.completed+row.unsent) : null)
+  : row[key];
+const getRow = data => data.rows.find(x=>x.service===el('scope').value && x.stage===Number(el('stage').value));
+const text = (tag, content, cls='') => {
+  const node=document.createElement(tag);
+  node.className=cls;
+  node.textContent=content;
+  return node;
+};
+const options = (id, entries) => el(id).replaceChildren(...entries.map(([value,label])=>new Option(label,value)));
+function stageLabel(data,i){
+  if(!i && data.stages.length>1) return 'Entire test';
+  const stage=data.stages[i?i-1:0];
+  return (i?i+' · ':'')+stage.rps+' RPS · '+stage.seconds+' s';
+}
+function renderDiagnostics(data){
+  el('routesSection').hidden=!data.routes?.length;
+  el('routes').replaceChildren();
+  for(const r of data.routes||[]){
+    const tr=text('tr','');
+    const pair=k=>fmt(r.a[k])+' / '+fmt(r.b[k]);
+    tr.append(...[r.service,r.path,pair('completed'),pair('failed'),pair('unsent'),pair('p95')].map(v=>text('td',v)));
+    el('routes').append(tr);
+  }
+  el('checksSection').hidden=!data.checks?.length;
+  el('checks').replaceChildren();
+  for(const c of data.checks||[]){
+    const tr=text('tr','');
+    const status=c.change==null?'Inconclusive':c.passed?'Passed':'Failed';
+    tr.append(text('td',c.metric),text('td',fmt(c.limit)+'%'),text('td',c.change==null?'—':signed(c.change)+'%'),
+      text('td',status,c.passed?'better':'worse'));
+    el('checks').append(tr);
+  }
+  el('resourcesSection').hidden=!data.resources;
+  el('resources').replaceChildren();
+  for(const version of ['A','B']){
+    for(let i=1;i<=data.rows[0].a.rounds.length;i++){
+      const rows=(data.resources||[]).filter(r=>r.version===version && r.round===i);
+      if(!rows.length) rows.push({container:'No samples',samples:0});
+      for(const r of rows){
+        const tr=text('tr','');
+        const pair=(a,b)=>r.samples?fmt(a)+' / '+fmt(b):'—';
+        const cells=[r.container,version,i,r.samples,pair(r.cpu,r.peakCpu),pair(r.memory,r.peakMemory)];
+        tr.append(...cells.map(v=>text('td',v)));
+        el('resources').append(tr);
+      }
+    }
+  }
+}
+function loadReport(){
+  const data=current();
+  renderDiagnostics(data);
+  document.title=data.project+' · ScaleBench';
+  el('project').textContent=data.project;
+  el('subtitle').textContent=longDate(data.timestamp)+'  ·  Rounds per version — '+data.rows[0].a.rounds.length+
+    '  ·  Concurrency limit — '+(data.concurrency ?? 32)+
+    (data.discovery?'  ·  Automatic HTTP discovery (GET)':'');
+  for(const name of ['base','candidate']){
+    el(name).textContent=sha(data[name]);
+    el(name).title=data[name];
+  }
+  options('scope',data.rows.filter(x=>!x.stage).map(x=>[x.service,x.service||'All services']));
+  options('stage',data.rows.filter(x=>!x.service).map(x=>[x.stage,stageLabel(data,x.stage)]));
+  render();
+}
+function plot(id,groups,key){
+  const max=Math.max(0,...groups.flatMap(g=>[g.a,g.b]))||1;
+  el(id).replaceChildren();
+  for(const {title,meta,a,b} of groups){
+    const row=text('div','','plotrow');
+    const label=text('div',title,'axis');
+    label.append(text('small',meta));
+    const pair=text('div','','pair');
+    for(const [letter,value] of [['A',a],['B',b]]){
+      const bar=text('div','',letter==='A'?'bar':'bar candidate');
+      const track=text('div','','track');
+      const fill=text('i','');
+      fill.style.width=100*value/max+'%';
+      track.append(fill);
+      bar.append(text('b',letter),track,text('span',fmt(value)));
+      pair.append(bar);
+    }
+    row.append(label,pair,text('strong',percent(a,b),state(a,b,key)));
+    el(id).append(row);
+  }
+}
+function render(){
+  const data=current(), row=getRow(data), key=el('metric').value;
+  const [name,unit]=fields[key], [a,b]=[row.a.summary,row.b.summary];
+  el('cards').replaceChildren();
+  el('metrics').replaceChildren();
+  for(const [k,[label,u]] of Object.entries(fields)){
+    const va=metric(a,k), vb=metric(b,k);
+    if(['p95','p99','throughput','coverage'].includes(k)){
+      const card=text('button','','card');
+      const value=text('strong',fmt(vb)+(u?' '+u:''));
+      value.append(text('em',percent(va,vb),state(va,vb,k)));
+      card.append(text('small',label+' · B'),value,text('small','A · '+fmt(va)+(u?' '+u:'')));
+      card.setAttribute('aria-pressed',String(key===k));
+      card.onclick=()=>{el('metric').value=k;render();};
+      el('cards').append(card);
+    }
+    const tr=text('tr','');
+    tr.append(text('td',label+(u?', '+u:'')),text('td',fmt(va)),text('td',fmt(vb)),
+              text('td',signed(delta(va,vb))+(k==='coverage'?' pp':'')),text('td',percent(va,vb),state(va,vb,k)));
+    el('metrics').append(tr);
+  }
+  const stages=data.rows.filter(x=>x.service===row.service && x.stage);
+  const viewStages=!row.stage && stages.length>0;
+  let groups;
+  if(viewStages){
+    groups=stages.map(x=>({title:data.stages[x.stage-1].rps+' RPS',meta:'Stage '+x.stage+' · '+data.stages[x.stage-1].seconds+' s',
+      a:metric(x.a.summary,key),b:metric(x.b.summary,key)}));
+  } else {
+    groups=row.a.rounds.map((sample,i)=>({title:'Round '+(i+1),meta:i%2?'B → A':'A → B',
+      a:metric(sample,key),b:metric(row.b.rounds[i],key)}));
+  }
+  el('chartTitle').textContent=name+(unit?', '+unit:'');
+  el('caption').textContent=(viewStages?'By load stage. Select a stage to see individual rounds. ':'By round. ')+
+      'Changes on the right are relative to A.';
+  plot('chart',groups,key);
+  el('note').textContent='The summary uses median latency and RPS across rounds and sums the request counts. Plan served counts only successful responses. '+
+    (a.unsent+b.unsent?'Latency excludes unsent requests. ':'')+
+    (data.stages.length>1?'Stage RPS uses the scheduled stage duration. ':'')+
+    'A dash indicates missing data or a zero baseline for a percentage change.';
+  const routeList=r=>JSON.stringify((r.routes||[]).map(x=>[x.service,x.path]));
+  const history=reports.filter(r=>routeList(r)===routeList(data) && r.project===data.project && !!r.discovery===!!data.discovery && (r.concurrency ?? 32)===(data.concurrency ?? 32)
+    && JSON.stringify(r.stages)===JSON.stringify(data.stages) && getRow(r))
+    .sort((x,y)=>x.timestamp-y.timestamp);
+  el('historySection').hidden=history.length<2;
+  el('historyTitle').textContent=['History',el('chartTitle').textContent,row.service||'All services',stageLabel(data,row.stage)].join(' · ');
+  if(history.length>1) plot('history',history.map(r=>{
+    const v=getRow(r);
+    return {title:sha(r.base)+' → '+sha(r.candidate),meta:longDate(r.timestamp)+' · Rounds — '+v.a.rounds.length,
+      a:metric(v.a.summary,key),b:metric(v.b.summary,key)};
+  }),key);
+}
+function list(index){
+  options('report',reports.map((r,i)=>[i,r.project+' · '+sha(r.base)+' → '+sha(r.candidate)+' · '+longDate(r.timestamp)]));
+  el('report').value=String(index);
+  loadReport();
+}
+// Read the JSON block only. Never load a selected document into the page.
+function readData(source){
+  const block=source.match(/<script type="application\/json" id="scalebench-data">([^<]*)<\/script>/);
+  const r=JSON.parse(block[1]);
+  const check=m=>m && ['completed','failed','unsent','throughput','average','p95','p99']
+    .every(k=>Number.isFinite(m[k]) || (['average','p95','p99'].includes(k) && m[k]===null));
+  const series=s=>check(s.summary) && s.rounds.length>0 && s.rounds.every(check);
+  if(r.format!=='scalebench-1' || typeof r.project!=='string' || !Number.isFinite(r.timestamp) ||
+     (r.discovery!==undefined && typeof r.discovery!=='boolean') ||
+     (r.concurrency!==undefined && (!Number.isInteger(r.concurrency) || r.concurrency<1)) ||
+     ![r.base,r.candidate].every(h=>typeof h==='string' && /^[a-f0-9]{40,64}$/.test(h)) ||
+     !r.stages.some(s=>s.rps>0) ||
+     !r.stages.every(s=>Number.isInteger(s.rps)&&s.rps>=0&&Number.isInteger(s.seconds)&&s.seconds>0) ||
+     !r.rows.some(x=>x.stage===0 && x.service==='') ||
+     !r.rows.every(x=>typeof x.service==='string' && Number.isInteger(x.stage) && x.stage>=0 && x.stage<=r.stages.length &&
+       series(x.a) && series(x.b) && x.a.rounds.length===x.b.rounds.length)) throw Error();
+  // Every filter combination must have a row before adding the report.
+  if(r.routes!==undefined && (!Array.isArray(r.routes) || !r.routes.every(x=>typeof x.service==='string' &&
+    typeof x.path==='string' && check(x.a) && check(x.b)))) throw Error();
+  if(r.checks!==undefined && (!Array.isArray(r.checks) || !r.checks.every(c=>typeof c.metric==='string' &&
+    Number.isFinite(c.limit) && (c.change===null || Number.isFinite(c.change)) && typeof c.passed==='boolean'))) throw Error();
+  if(r.resources!==undefined && (!Array.isArray(r.resources) || !r.resources.every(s=>['A','B'].includes(s.version) &&
+    Number.isInteger(s.round) && typeof s.container==='string' && Number.isInteger(s.samples) &&
+    [s.cpu,s.peakCpu,s.memory,s.peakMemory].every(Number.isFinite)))) throw Error();
+  const scopes=new Set(r.rows.map(x=>x.service));
+  const stages=[0];
+  if(r.stages.length>1) r.stages.forEach((s,i)=>{if(s.rps) stages.push(i+1);});
+  const pairs=new Set(r.rows.map(x=>JSON.stringify([x.service,x.stage])));
+  if(scopes.size*stages.length!==r.rows.length ||
+     [...scopes].some(s=>stages.some(i=>!pairs.has(JSON.stringify([s,i]))))) throw Error();
+  return r;
+}
+el('add').onclick=()=>el('files').click();
+el('files').onchange=async e=>{
+  let skipped=0, selected=Number(el('report').value);
+  for(const file of e.target.files){
+    try{
+      const data=readData(await file.text());
+      const existing=reports.findIndex(r=>r.base===data.base && r.candidate===data.candidate && r.project===data.project && r.timestamp===data.timestamp);
+      selected=existing>=0 ? existing : reports.push(data)-1;
+    } catch { skipped++; }
+  }
+  e.target.value='';
+  el('message').textContent=skipped?'Unreadable ScaleBench reports — '+skipped:'';
+  list(selected);
+};
+options('metric',Object.entries(fields).map(([k,[label]])=>[k,label]));
+el('report').onchange=loadReport;
+for(const id of ['scope','stage','metric']) el(id).onchange=render;
+list(0);
+</script>
+</body>
+</html>

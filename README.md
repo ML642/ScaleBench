@@ -4,11 +4,9 @@ ScaleBench is a C++20 CLI that runs the same HTTP workload against two Git revis
 
 [Quick start](#quick-start) · [Test your project](#compare-your-own-project) · [Compare more versions](#compare-three-or-more-versions) · [CLI reference](docs/cli.md) · [Contributing](#contributing) · [CI status](https://github.com/ML642/ScaleBench/actions/workflows/ci.yml)
 
-![MapaBY comparison by target request rate. At 200 RPS, P95 fell from 417 to 297 ms. At 500 RPS, both versions served fewer than 37% of planned requests.](docs/benchmarks/mapaby.svg)
+![Movie Reservation throughput across two commits at 10, 50, 100 and 200 target RPS.](docs/benchmarks/movie-reservation.svg)
 
-[Sample report (HTML)](docs/benchmarks/mapaby.html) · [Measurements by round (CSV)](docs/benchmarks/mapaby.csv) · [How to read these results](#mapaby-results)
-
-To explore the sample without building ScaleBench, download the raw HTML file and open it locally in a browser.
+[Try the Movie Reservation demo](https://ml642.github.io/ScaleBench/) · [Open the interactive report](https://ml642.github.io/ScaleBench/benchmarks/movie-reservation.html) · [More measurements from MapaBY](#mapaby-results)
 
 ## Quick start
 
@@ -149,6 +147,8 @@ Each `compare` command measures **one pair**. For the next release, reuse the pr
 Use a different `--project` name for each application. The [report viewer](docs/cli.md#interactive-comparison-reports) can open several projects in one tab. Reloading the page clears the extra files from that view.
 
 ## MapaBY results
+
+[Comparison chart](docs/benchmarks/mapaby.svg) · [Interactive report](docs/benchmarks/mapaby.html) · [Measurements by round (CSV)](docs/benchmarks/mapaby.csv)
 
 We compared two MapaBY backend commits on a local Docker stack in WSL. The July build (`a2e3229`) and August build (`842b197`) used the same frontend, MongoDB 8 with 10,000 synthetic events and Redis 7. The traffic plan assigned 80% of requests to the API and 20% to the frontend. Each run spent four seconds at each target rate of 50, 100, 200 and 500 RPS.
 

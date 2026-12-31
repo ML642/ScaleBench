@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Compare requests per second across two Git commits in your Docker Compose project with ScaleBench.">
+<title>ScaleBench · Compare RPS across commits</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#182526;background:#faf9f5;font:17px/1.55 system-ui,sans-serif}
+main,nav{max-width:980px;margin:auto;padding:0 clamp(20px,5vw,56px)}nav{display:flex;justify-content:space-between;align-items:center;padding-top:22px;padding-bottom:22px;border-bottom:1px solid #cbd4ce}
+a{color:#176255;text-underline-offset:.2em}a:focus-visible{outline:3px solid #bb6321;outline-offset:3px}
+h1,h2,h3,p,figure{margin:0}h1{font-size:clamp(38px,6.8vw,72px);line-height:1.04;letter-spacing:-.05em;max-width:800px}h2{font-size:clamp(24px,4vw,36px);line-height:1.2;letter-spacing:-.035em}h3{font-size:19px}
+header{padding:52px 0 32px}header p{max-width:650px;margin:16px 0}section{padding:28px 0;border-top:1px solid #cbd4ce}
+img{display:block;width:100%;height:auto}figure{margin:16px 0}figcaption{font-size:15px;margin-top:8px;color:#425650}
+ol{padding-left:26px}li{padding:0 0 14px 5px}pre{padding:16px;border-radius:6px;overflow-x:auto;background:#182c2c;color:#fff;font-size:14px}code{font-family:ui-monospace,monospace}
+</style>
+</head>
+<body>
+<nav aria-label="Project links"><strong>ScaleBench</strong><a href="https://github.com/ML642/ScaleBench">GitHub repository</a></nav>
+<main>
+<header>
+<h1>Compare RPS across two Git commits.</h1>
+<p>Run the same load against two versions of your Docker Compose app. See how many requests each version handled per second and copy the comparison into your README.</p>
+<a href="#try-it">Try it on your project</a>
+</header>
+<section aria-labelledby="example">
+<h2 id="example">Movie Reservation</h2>
+<p>Both commits completed all 1,800 requests to the comments and seat availability routes. At 200 RPS, P95 latency was 10.22 ms on <code>eb8db45</code> and 20.59 ms on <code>1063452</code>.</p>
+<figure>
+<img src="benchmarks/movie-reservation.svg" alt="Measured throughput of the two Movie Reservation commits. Exact values are also in the linked report.">
+<figcaption>One local Docker Compose run per commit, five seconds at each target rate. Both versions sustained the highest tested rate during that window, with zero failed or unsent requests.</figcaption>
+</figure>
+<a href="benchmarks/movie-reservation.html">Explore the interactive report</a> · <a href="benchmarks/movie-reservation.svg">Open the README chart</a>
+</section>
+<section aria-labelledby="try-it">
+<h2 id="try-it">Try it on your project</h2>
+<ol>
+<li><h3>Install ScaleBench</h3>Follow the <a href="https://github.com/ML642/ScaleBench#quick-start">build and install steps</a> on Linux or WSL with Docker Compose.</li>
+<li><h3>Compare two commits</h3>Open your app's Git repository. Use two commits that contain a working Compose file, and supply the environment variables and test data your app needs.
+<pre><code>scalebench compare HEAD~1 HEAD --compose --report results.html</code></pre></li>
+<li><h3>Share the result</h3>Open <code>results.html</code> for the interactive chart. Copy the Markdown table from the terminal into your README.</li>
+</ol>
+<a href="https://github.com/ML642/ScaleBench/blob/main/docs/cli.md#compare">Comparison options and examples</a>
+</section></main>
+</body>
+</html>
