@@ -86,19 +86,17 @@ TEST(Capacity, ParsesDiscoveryAndOverrides) {
 TEST(Capacity, RefinesBoundaryAndRequiresConfirmation) {
     CapacitySettings limits;
     limits.precision = 1;
-    int attempts = 0;
-    auto range = search_capacity(limits, [&](int rate) {
-        bool reject = rate > 100 || (rate == 100 && ++attempts == 2);
+    auto range = search_capacity(limits, [&](int rate, int attempt) {
+        bool reject = rate > 100 || (rate == 100 && attempt == 2);
         return CapacitySample{double(rate), 0, reject ? Verdict::Latency : Verdict::Pass};
     });
-    EXPECT_EQ(attempts, 2);
     EXPECT_EQ(range.confirmed, 99);
     EXPECT_EQ(range.rejected, 100);
 }
 
 TEST(Capacity, HandlesBoundsAndInterruption) {
     for (int threshold : {0, 1, 17, 256, 999, 1000}) {
-        auto range = search_capacity({}, [&](int rate) {
+        auto range = search_capacity({}, [&](int rate, int) {
             return CapacitySample{double(rate), 0, rate <= threshold ? Verdict::Pass : Verdict::Goodput};
         });
         EXPECT_LE(range.confirmed, threshold);
@@ -111,7 +109,7 @@ TEST(Capacity, HandlesBoundsAndInterruption) {
             EXPECT_EQ(range.confirmed > 0, threshold > 0);
         }
     }
-    auto interrupted = search_capacity({}, [](int rate) {
+    auto interrupted = search_capacity({}, [](int rate, int) {
         return CapacitySample{double(rate), 0, rate == 50 ? Verdict::Pass : Verdict::Interrupted};
     });
     EXPECT_EQ(interrupted.confirmed, 0);

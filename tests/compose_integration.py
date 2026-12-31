@@ -51,8 +51,8 @@ class ComposeTest(unittest.TestCase):
         command[1] = "capacity"
         output = self.check_run(command + ["--start-rps", "5", "--max-rps", "10", "--duration", "1"], 0)
         self.assert_clean(output)
-        self.assertEqual(output.count("Target 5 RPS"), 2, output)
-        self.assertEqual(output.count("Target 10 RPS"), 2, output)
+        self.assertEqual(re.findall(r"^Target (\d+) RPS \| trial (\d)/2", output, re.M),
+                         [("5", "1"), ("5", "2"), ("10", "1"), ("10", "2")], output)
         self.assertIn("Sustainable target: at least 10 RPS", output)
 
     def test_capacity_detects_pool_saturation(self):

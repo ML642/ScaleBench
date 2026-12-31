@@ -223,7 +223,7 @@ bool run_capacity(const Options& options, const volatile std::sig_atomic_t& inte
                   << "% | successful RPS >= 99% of target" << std::endl;
         Monitor monitor(run.monitor, ids);
         run.monitor = false;
-        auto range = search_capacity(limits, [&](int rate) -> CapacitySample {
+        auto range = search_capacity(limits, [&](int rate, int attempt) -> CapacitySample {
             if (interrupted) return {0, 0, Verdict::Interrupted};
             run.traffic.stages = {{rate, limits.seconds}};
             auto strategy = make_strategy(Strategy::RoundRobin);
@@ -232,7 +232,8 @@ bool run_capacity(const Options& options, const volatile std::sig_atomic_t& inte
             const auto& r = trial.result;
             auto sample = assess_capacity(limits, rate, r, trial.pool_blocked);
             std::cout << std::fixed << std::setprecision(2) << "Target " << rate
-                      << " RPS | successful " << sample.successful_rps << " RPS | P95 " << r.p95
+                      << " RPS | trial " << attempt << "/2 | successful " << sample.successful_rps
+                      << " RPS | P95 " << r.p95
                       << " ms | errors " << sample.errors << "% | unsent " << r.unsent
                       << " | " << label(sample.verdict) << std::endl;
             return sample;

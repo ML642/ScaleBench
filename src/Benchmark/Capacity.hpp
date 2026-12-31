@@ -54,9 +54,9 @@ inline CapacityRange search_capacity(const CapacitySettings& limits, auto measur
     CapacityRange range;
     int rate = std::min(limits.start, limits.maximum);
     while (true) {
-        auto first = measure(rate);
+        auto first = measure(rate, 1);
         if (first.verdict == Verdict::Interrupted) return {};
-        auto second = first.verdict == Verdict::Pass ? measure(rate) : first;
+        auto second = first.verdict == Verdict::Pass ? measure(rate, 2) : first;
         if (second.verdict == Verdict::Interrupted) return {};
         if (second.verdict == Verdict::Pass) {
             range.confirmed = rate;
