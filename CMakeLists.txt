@@ -40,7 +40,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ComparisonPage.hpp"
              CONTENT "constexpr char comparison_page[] = R\"page(${comparison_html})page\";\n")
         target_include_directories(scalebench PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+        find_package(Threads REQUIRED)
         target_sources(scalebench PRIVATE
+            src/Docker/Monitor.cpp
             src/Benchmark/BenchmarkRunner.cpp
             src/Benchmark/Compare.cpp
             src/Benchmark/Optimize.cpp
@@ -55,7 +57,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         )
         target_compile_definitions(scalebench PRIVATE SCALEBENCH_HTTP)
         target_compile_options(scalebench PRIVATE -Wall -Wextra -Wpedantic)
-        target_link_libraries(scalebench PRIVATE CURL::libcurl nlohmann_json::nlohmann_json)
+        target_link_libraries(scalebench PRIVATE Threads::Threads CURL::libcurl nlohmann_json::nlohmann_json)
     else()
         message(STATUS "Simulator only. Install libcurl4-openssl-dev to enable run and compare.")
     endif()

@@ -92,6 +92,17 @@ The first version is the baseline (A) and the second is the candidate (B). Three
 
 Only build trusted revisions and use disposable data. Bind mounts and external resources can still point to shared files or databases. See [Compose setup and cleanup](docs/cli.md#compare-compose-stacks).
 
+### Monitor containers and catch regressions in CI
+
+```sh
+./build/bench/scalebench compare v1.0 v1.1 --repo ../shop \
+  --compose compose.yaml --config traffic.json --rounds 3 --monitor \
+  --fail-on-p95-regression 10 --fail-on-throughput-regression 5 \
+  --report build/reports/shop-ci.html
+```
+
+This command exits with code 1 if overall P95 grows by more than 10% or throughput drops by more than 5%. The HTML report includes the verdict and sampled CPU and memory usage for each container, including dependencies. [See how the checks work](docs/cli.md#regression-checks-in-ci).
+
 ## Compare three or more versions
 
 Each `compare` command measures **one pair**. For the next release, reuse the project name and workload, then save a new file.
@@ -128,7 +139,7 @@ Counts are totals across three runs per version. Each latency and throughput val
 
 **The August build served 429 more requests overall.** Its P95 was 28.7% lower at 200 RPS and 44.1% higher at 500 RPS. At 500 RPS, both versions served less than 37% of the plan. The load generator shared a machine with the services and allowed up to 32 requests in flight. Missed starts and variation between rounds make it hard to tell which version is faster overall.
 
-A completed comparison with failed or unsent requests still writes its report and exits with code `1`. A latency increase alone leaves the exit code unchanged. See [how to read counts and latency](docs/cli.md#read-the-counts-before-comparing-latency).
+A completed comparison with failed or unsent requests still writes its report and exits with code `1`. To fail CI on a slowdown, set a [regression threshold](docs/cli.md#regression-checks-in-ci). See [how to read counts and latency](docs/cli.md#read-the-counts-before-comparing-latency).
 
 ## Other workflows
 

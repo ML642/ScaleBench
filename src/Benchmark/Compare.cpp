@@ -57,7 +57,7 @@ Trial run_revision(const Repository& repo, const std::string& commit, const Opti
     if (interrupted) return {};
     auto strategy = make_strategy(Strategy::RoundRobin);
     std::cout << "Combined load | " << options.traffic.describe() << std::endl;
-    auto trial = run_trial(targets, options, *strategy, interrupted);
+    auto trial = run_trial(targets, options, project.containers(), *strategy, interrupted);
     project.stop();
     return trial;
 }
@@ -87,7 +87,7 @@ ComparisonSeries summarize(const std::vector<Trial>& trials, auto select) {
     return series;
 }
 
-void report_results(const Options& options, const std::string& base, const std::string& candidate,
+bool report_results(const Options& options, const std::string& base, const std::string& candidate,
                     const std::vector<Trial>& before, const std::vector<Trial>& after) {
     std::vector<ComparisonRow> rows;
     auto add = [&](const std::string& service, int stage, auto select) {
@@ -110,7 +110,25 @@ void report_results(const Options& options, const std::string& base, const std::
             add(service, static_cast<int>(stage + 1), [=](const Trial& t) { return t.stages.at(stage).at(column); });
         }
     }
-    if (!options.report.empty()) write_comparison_report(options, base, candidate, rows);
+    const auto& overall = rows.front();
+    ComparisonDetails details;
+    details.checks = check_regressions(options, overall.baseline.summary, overall.candidate.summary);
+    bool passed = true;
+    for (const auto& check : details.checks) {
+        std::cout << "Overall " << check.metric << " regression | limit " << check.limit << "% | ";
+        if (!check.change) std::cout << "INCONCLUSIVE (incomplete trial or zero baseline)";
+        else std::cout << *check.change << "% | " << (check.passed() ? "PASS" : "FAIL");
+        std::cout << '\n';
+        if (!check.passed()) passed = false;
+    }
+    if (!options.report.empty()) {
+        if (options.monitor) {
+            for (const auto& trial : before) details.baseline.push_back(trial.resources);
+            for (const auto& trial : after) details.candidate.push_back(trial.resources);
+        }
+        write_comparison_report(options, base, candidate, rows, details);
+    }
+    return passed;
 }
 
 bool compare_projects(const Repository& repo, const std::string& base, const std::string& candidate,
@@ -130,8 +148,7 @@ bool compare_projects(const Repository& repo, const std::string& base, const std
             (first ? before : after).push_back(std::move(trial));
         }
     }
-    report_results(options, base, candidate, before, after);
-    return success;
+    return report_results(options, base, candidate, before, after) && success;
 }
 }
 
@@ -163,8 +180,7 @@ bool compare(const Options& options, const volatile std::sig_atomic_t& interrupt
     auto b = run_benchmark(run, interrupted);
     if (interrupted) return false;
 
-    report_results(options, base, candidate, {a}, {b});
-    return a.result.success() && b.result.success();
+    return report_results(options, base, candidate, {a}, {b}) && a.result.success() && b.result.success();
 }
 
 }

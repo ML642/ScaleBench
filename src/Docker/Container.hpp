@@ -24,6 +24,7 @@ public:
     ~Container();
 
     std::string url(int port, const std::string& path) const;
+    const std::string& id() const { return id_; }
     void remove();
 
 private:

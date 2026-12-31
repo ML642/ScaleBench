@@ -56,6 +56,7 @@ For a [Docker Compose stack](scenarios.md#docker-compose), let Compose manage re
 | `--port` | `80` | Container TCP port, 1–65535 |
 | `--endpoint` | `/` | GET path beginning with `/`. Quote query strings, e.g. `'/items?page=1&size=10'` |
 | `--rps` | `10` | 1–1000 scheduled starts per second across all replicas |
+| `--monitor` | Off | Sample CPU and RAM for the containers in each trial |
 | `--concurrency` | `32` | 1–4096 simultaneous requests across all services and replicas. Works with `--config` |
 | `--duration` | `5` | 1–300 whole seconds per trial. Use `10`, without a unit suffix |
 
@@ -76,6 +77,14 @@ Repeat `--endpoint` for distinct GET paths. All three HTTP commands accept these
 - Paths receive equal shares by default. Use one relative integer weight (1–1000) per path in argument order. Here the planned split is 60, 30 and 10 requests. Small samples may round to zero for a low-weight path. `--weights` still controls replica routing in `optimize`.
 - ScaleBench assigns weighted counts and shuffles each second's paths with a fixed seed before timing. Each version or policy starts with the same plan. If the pool falls behind, the actual counts may differ.
 - The first path is the readiness probe for every replica. Failures on other paths appear in the report. The output includes query strings, so keep secrets out of the URLs.
+
+### Container monitoring
+
+Add `--monitor` to `run`, `compare` or `optimize`. After readiness, a background thread runs `docker stats --no-stream` for the trial's containers, including running Compose dependencies. The command uses GNU `timeout` from coreutils to bound slow snapshots. It stops accepting samples when the load and final transfers finish. Waiting for the last command to exit is excluded from throughput.
+
+For each container, the CLI prints the sample count, mean and highest observed CPU percentage and RAM usage in MiB. CPU can exceed 100% on multiple cores. Memory uses the Docker CLI's usage figure. Samples are snapshots. They can miss brief peaks, and their frequency depends on Docker and host load. For more samples, run at least 10 seconds per trial. Monitoring itself consumes host resources. Use the same settings for each version.
+
+`compare --monitor --report FILE.html` includes container names and statistics by version and round for the entire trial. A missing sample produces a warning and does not change the HTTP verdict. Check for missing data before drawing conclusions.
 
 ### Where the time goes
 
@@ -150,6 +159,29 @@ Add `--report FILE.html` to either form of `compare`. The output is a standalone
 
 Failed or missed requests still produce a report and exit code 1. A setup failure or interruption prevents the final comparison.
 
+### Regression checks in CI
+
+Pass any combination of these optional flags to `compare`. Each takes a nonnegative percentage, including decimals. A value of 0 flags any deterioration. A change equal to the threshold passes.
+
+| Flag | Fail when |
+| --- | --- |
+| `--fail-on-p95-regression 10` | Overall P95 rises by more than 10% |
+| `--fail-on-p99-regression 15` | Overall P99 rises by more than 15% |
+| `--fail-on-throughput-regression 5` | Overall throughput falls by more than 5% (threshold up to 100) |
+
+The checks use unrounded overall results across all services and stages. For multiple rounds they compare the median of each version's round metrics. Percentages are relative to the baseline. Positive regression values always mean worse performance. Any failed threshold returns code 1 after writing the requested report. A zero baseline for a checked metric or a failed or unsent request makes that check inconclusive and returns 1. With no thresholds, timing differences alone leave the exit code unchanged.
+
+For example, on a trusted CI runner with ScaleBench installed, both commits available locally and a checked-in scenario, run the following as a build step. Configure the CI system to retain the HTML file even if the command fails.
+
+```sh
+scalebench compare "$BASE_SHA" "$HEAD_SHA" --repo . \
+  --compose compose.yaml --config traffic.json --rounds 3 --monitor \
+  --fail-on-p95-regression 10 --fail-on-p99-regression 15 \
+  --fail-on-throughput-regression 5 --report build/performance.html
+```
+
+Choose thresholds above normal variation measured on your runner. Repeat the baseline to estimate that variation. These are deterministic limits, not statistical significance tests.
+
 ### Try compare without an API repository
 
 This creates two local commits in a new temporary directory. It leaves your project and global Git settings alone. The pages differ by a few bytes, so this is a check of the workflow, not a meaningful speed contest.
@@ -190,11 +222,11 @@ With no arguments the CLI also runs the simulator. It accepts no extra flags. Se
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Run or comparison completed without failed or unsent requests. For optimization, at least one strategy qualified, even if there was no winner |
-| 1 | Invalid arguments, setup error, failed or missed requests in `run` or `compare`, or no qualifying strategy in `optimize` |
+| 0 | Run or comparison completed without failed or unsent requests and passed any configured checks. For optimization, at least one strategy qualified, even if there was no winner |
+| 1 | Invalid arguments, setup error, failed or missed requests in `run` or `compare`, a failed or inconclusive regression check, or no qualifying strategy in `optimize` |
 | 130 | The HTTP runner handled an interruption such as Ctrl+C |
 
-A slower candidate alone does not fail CI. Read the delta table to evaluate a regression.
+See [regression checks in CI](#regression-checks-in-ci) for optional performance thresholds.
 
 ## Troubleshooting
 

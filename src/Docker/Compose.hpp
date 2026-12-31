@@ -25,6 +25,7 @@ public:
     std::vector<HttpTarget> start(const std::vector<ServiceConfig>& services,
                                   const volatile std::sig_atomic_t& interrupted,
                                   const ComposeRevision& revision = {});
+    const std::vector<std::string>& containers() const { return containers_; }
     void stop();
 
 private:
@@ -32,6 +33,7 @@ private:
     std::string file_;
     std::string project_;
     std::string comparison_override_;
+    std::vector<std::string> containers_;
     bool started_ = false;
 };
 

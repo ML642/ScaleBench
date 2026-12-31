@@ -28,7 +28,8 @@ Json series(const ComparisonSeries& s) {
 }
 
 void write_comparison_report(const Options& options, const std::string& baseline,
-                             const std::string& candidate, const std::vector<ComparisonRow>& rows) {
+                             const std::string& candidate, const std::vector<ComparisonRow>& rows,
+                             const ComparisonDetails& details) {
     namespace fs = std::filesystem;
     using namespace std::chrono;
     const auto name = options.project.empty() ? fs::canonical(options.repo).filename().string() : options.project;
@@ -36,6 +37,22 @@ void write_comparison_report(const Options& options, const std::string& baseline
                  {"concurrency", options.concurrency},
                  {"timestamp", duration_cast<seconds>(system_clock::now().time_since_epoch()).count()},
                  {"stages", Json::array()}, {"rows", Json::array()}};
+    for (const auto& check : details.checks)
+        data["checks"].push_back({{"metric", check.metric}, {"limit", check.limit},
+            {"change", check.change ? Json(*check.change) : Json(nullptr)}, {"passed", check.passed()}});
+    if (options.monitor) {
+        data["resources"] = Json::array();
+        auto append = [&](const char* version, const std::vector<Resources>& rounds) {
+            for (std::size_t i = 0; i < rounds.size(); ++i) {
+                for (const auto& [name, r] : rounds[i])
+                    data["resources"].push_back({{"version", version}, {"round", i + 1}, {"container", name},
+                        {"samples", r.samples}, {"cpu", r.cpu}, {"peakCpu", r.peak_cpu},
+                        {"memory", r.memory}, {"peakMemory", r.peak_memory}});
+            }
+        };
+        append("A", details.baseline);
+        append("B", details.candidate);
+    }
     for (const auto& stage : options.traffic.stages)
         data["stages"].push_back({{"rps", stage.rps}, {"seconds", stage.seconds}});
     for (const auto& row : rows)

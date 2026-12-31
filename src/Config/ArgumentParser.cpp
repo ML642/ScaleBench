@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <filesystem>
 #include <stdexcept>
 #include <string_view>
@@ -79,7 +80,7 @@ Options parse_arguments(int argc, char** argv) {
     } else if (command != "run") {
         throw std::invalid_argument("Unknown command (see --help)");
     }
-    if (argc % 2) throw std::invalid_argument("Missing option value");
+
 
     auto& traffic = opts.traffic;
     Stage constant{10, 5};
@@ -89,8 +90,28 @@ Options parse_arguments(int argc, char** argv) {
     bool concurrency_set = false;
     std::string config;
     std::string image;
-    for (int i = first_flag; i < argc; i += 2) {
-        std::string_view flag = argv[i], value = argv[i + 1];
+    for (int i = first_flag; i < argc; ++i) {
+        std::string_view flag = argv[i];
+        if (flag == "--monitor") {
+            if (opts.monitor) throw std::invalid_argument("Duplicate --monitor");
+            opts.monitor = true;
+            continue;
+        }
+        if (++i == argc) throw std::invalid_argument("Missing option value for " + std::string(flag));
+        std::string_view value = argv[i];
+        if (opts.mode == Mode::Compare && (flag == "--fail-on-p95-regression" ||
+            flag == "--fail-on-p99-regression" || flag == "--fail-on-throughput-regression")) {
+            auto& limit = flag == "--fail-on-p95-regression" ? opts.p95_regression :
+                          flag == "--fail-on-p99-regression" ? opts.p99_regression : opts.throughput_regression;
+            double percent = 0;
+            const auto end = value.data() + value.size();
+            auto [ptr, error] = std::from_chars(value.data(), end, percent);
+            if (limit || error != std::errc{} || ptr != end || !std::isfinite(percent) || percent < 0 ||
+                (flag == "--fail-on-throughput-regression" && percent > 100))
+                throw std::invalid_argument("Expected one valid percentage for " + std::string(flag));
+            limit = percent;
+            continue;
+        }
         if (flag == "--config") {
             if (!config.empty() || value.empty()) throw std::invalid_argument("Expected one config file");
             config = value;

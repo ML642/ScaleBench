@@ -20,6 +20,8 @@ For a single image, `run` gives this loop one target. [Optimize](../src/Benchmar
 
 The client retains the scheduled stage index on each HTTP handle. Comparison trials aggregate completed requests by stage and service. The CLI and the [offline HTML report](../src/Metrics/ComparisonReport.cpp) share the same summary and per-round data. CMake embeds [the page](../src/Metrics/Comparison.html) in the executable.
 
+[Monitor](../src/Docker/Monitor.cpp) takes Docker snapshots in a worker thread during each monitored trial. [Regression checks](../src/Metrics/Regression.hpp) evaluate the overall comparison summary before the optional report is written. Both single-image and Compose comparisons use the same checks.
+
 ## What the simulator shares
 
 [SimulationRunner](../src/Simulation/SimulationRunner.cpp) uses the same strategy interface but advances a virtual clock. [LoadBalancer](../src/LoadBalancer/LoadBalancer.cpp) counts both queued and running requests. [Service](../src/Service/Service.cpp) processes each queue in arrival order. [MetricsCollector](../src/Metrics/MetricsCollector.cpp) measures virtual time from arrival to completion. The simulator does not call Docker or libcurl.

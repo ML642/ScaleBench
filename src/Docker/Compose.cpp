@@ -153,12 +153,14 @@ void check_bindings(const Json& definitions, const Routes& routes) {
     }
 }
 
-std::vector<HttpTarget> discover(const std::string& output, Routes& routes) {
+std::vector<HttpTarget> discover(const std::string& output, Routes& routes, std::vector<std::string>& containers) {
     std::vector<HttpTarget> targets;
     auto visit = [&](const Json& container) {
         const auto name = container.at("Service").get<std::string>();
+        if (container.at("State") != "running") return;
+        containers.push_back(container.at("Name").get<std::string>());
         auto route = routes.find(name);
-        if (route == routes.end() || container.at("State") != "running") return;
+        if (route == routes.end()) return;
         for (const auto& binding : container.at("Publishers")) {
             if (binding.at("TargetPort") != route->second.port || binding.at("Protocol") != "tcp" ||
                 binding.at("URL") != "127.0.0.1") continue;
@@ -220,7 +222,7 @@ std::vector<HttpTarget> ComposeProject::start(const std::vector<ServiceConfig>& 
         started_ = true; // Even a failed up can leave a network and some containers.
         run_command(std::move(up), override_input(yaml).get(), nullptr, &interrupted);
         if (interrupted) return {};
-        return discover(command_text(command({"ps", "--format", "json"})), routes);
+        return discover(command_text(command({"ps", "--format", "json"})), routes, containers_);
     } catch (const Json::exception&) {
         // A parser diagnostic can include values from the resolved environment.
         throw std::runtime_error("Unexpected Docker Compose JSON output");

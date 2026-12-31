@@ -119,13 +119,55 @@ class ComposeTest(unittest.TestCase):
     def test_compare_images_with_report(self):
         command = self.comparison()[:-2]
         report = self.stack.parent / "image.html"
-        output = self.check_run(command + ["--stages", "2:1,4:1", "--concurrency", "128", "--report", report], 0)
+        output = self.check_run(command + ["--stages", "2:1,4:1", "--concurrency", "128",
+                                           "--fail-on-throughput-regression", "100", "--report", report], 0)
+        self.assertIn("PASS", output)
         self.assertEqual(output.count("HTTP pool: 6 slots (limit 128)"), 2)
         self.assertIn("HTML report:", output)
         data = self.report_data(report)
         self.assertEqual(data["concurrency"], 128)
         self.assertEqual([x["b"]["summary"]["completed"] for x in data["rows"]], [6, 2, 4])
         self.assertEqual(data["project"], "dirty checkout")
+
+    def test_regression_with_successful_responses(self):
+        repo = self.stack.parent / "timing"
+        repo.mkdir()
+
+        def git(*args):
+            subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True)
+
+        git("init", "-q")
+        git("config", "user.name", "ScaleBench CI")
+        git("config", "user.email", "test@example.invalid")
+        (repo / "Dockerfile").write_text("FROM scalebench-demo:local\nCOPY server.py /app/server.py\n")
+        for delay in ("0.01", "0.25"):
+            (repo / "server.py").write_text(
+                "import http.server, time\n"
+                "class Handler(http.server.BaseHTTPRequestHandler):\n"
+                "    def do_GET(self):\n"
+                f"        time.sleep({delay})\n"
+                "        self.send_response(204)\n"
+                "        self.end_headers()\n"
+                "http.server.HTTPServer(('0.0.0.0', 8080), Handler).serve_forever()\n")
+            git("add", ".")
+            git("commit", "-qm", delay)
+        report = self.stack.parent / "regression.html"
+        output = self.check_run([BENCH, "compare", "HEAD~1", "HEAD", "--repo", repo,
+                                 "--monitor", "--port", "8080", "--duration", "8", "--rps", "2",
+                                 "--fail-on-p95-regression", "20", "--report", report], 1)
+        self.assertRegex(output, r"Overall P95 regression .* FAIL")
+        data = self.report_data(report)
+        self.assertFalse(data["checks"][0]["passed"])
+        self.assertGreater(data["checks"][0]["change"], 20)
+        for version in ("a", "b"):
+            summary = data["rows"][0][version]["summary"]
+            self.assertEqual((summary["completed"], summary["failed"], summary["unsent"]), (16, 0, 0))
+        self.assertEqual({r["version"] for r in data["resources"]}, {"A", "B"})
+        for r in data["resources"]:
+            self.assertGreater(r["samples"], 0)
+            self.assertGreater(r["memory"], 0)
+            self.assertGreaterEqual(r["peakMemory"], r["memory"])
+            self.assertGreaterEqual(r["peakCpu"], r["cpu"])
 
     def test_compare_fixed_stack_alternates_rounds(self):
         command = self.comparison()
@@ -149,7 +191,9 @@ class ComposeTest(unittest.TestCase):
 
     def test_stack_and_weighted_requests(self):
         output = self.check_run([BENCH, "run", "--compose", "examples/compose.yaml",
-                                 "--config", "examples/compose.json", "--concurrency", "64"], 0)
+                                 "--config", "examples/compose.json", "--concurrency", "64", "--monitor"], 0)
+        for service in ("web", "catalog", "cache"):
+            self.assertRegex(output, rf"Container .*{service}.*CPU avg/peak .*RAM avg/peak")
         self.assertIn("HTTP pool: 64 slots (limit 64)", output)
         self.assert_clean(output)
         self.assertIn("Service web | completed 60 | failed 0 | unsent 0", output)

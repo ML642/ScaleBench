@@ -1,5 +1,6 @@
 #include "Config/ArgumentParser.hpp"
 #include "Config/Scenario.hpp"
+#include "Metrics/Regression.hpp"
 #include <gtest/gtest.h>
 #include <sstream>
 
@@ -80,6 +81,35 @@ TEST(Scenario, RejectsInvalidConcurrency) {
     EXPECT_THROW(parse({"sb", "compare", "a", "b", "--concurrency"}), std::invalid_argument);
     EXPECT_THROW(parse({"sb", "compare", "a", "b", "--concurrency", "2", "--concurrency", "4"}),
                  std::invalid_argument);
+}
+
+TEST(Scenario, MonitoringAndRegressionFlags) {
+    EXPECT_TRUE(parse({"sb", "optimize", "--monitor", "--image", "demo"}).monitor);
+    EXPECT_FALSE(parse({"sb", "run", "--image", "demo"}).monitor);
+    EXPECT_THROW(parse({"sb", "run", "--image", "demo", "--monitor", "--monitor"}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "run", "--image", "demo", "--fail-on-p95-regression", "5"}), std::invalid_argument);
+    for (auto v : {"-1", "nan", "inf", "1x", "", "101"})
+        EXPECT_THROW(parse({"sb", "compare", "a", "b", "--fail-on-throughput-regression", v}), std::invalid_argument);
+    EXPECT_THROW(parse({"sb", "compare", "a", "b", "--fail-on-p95-regression", "0",
+                        "--fail-on-p95-regression", "2"}), std::invalid_argument);
+}
+
+TEST(Regression, EvaluatesOverallLimitsAndRejectsIncompleteData) {
+    auto opts = parse({"sb", "compare", "a", "b", "--monitor", "--fail-on-p95-regression", "10",
+                       "--fail-on-p99-regression", "0.5", "--fail-on-throughput-regression", "5"});
+    BenchmarkResult a{10, 0, 0, 100, 90, 100, 200};
+    BenchmarkResult b{10, 0, 0, 94, 90, 110, 202};
+    EXPECT_TRUE(check_regressions(Options{}, a, b).empty());
+    auto checks = check_regressions(opts, a, b);
+    ASSERT_EQ(checks.size(), 3u);
+    EXPECT_TRUE(checks[0].passed());
+    EXPECT_FALSE(checks[1].passed());
+    EXPECT_FALSE(checks[2].passed());
+    for (const auto& c : check_regressions(opts, b, a)) EXPECT_TRUE(c.passed());
+    a.p95 = 0;
+    EXPECT_FALSE(check_regressions(opts, a, b).front().passed());
+    b.unsent = 1;
+    for (const auto& c : check_regressions(opts, a, b)) EXPECT_FALSE(c.change);
 }
 
 TEST(Scenario, ComparisonReportOptions) {

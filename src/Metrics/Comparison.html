@@ -98,6 +98,11 @@ footer{padding:16px 4px;font-size:13px;color:var(--sub);overflow-wrap:anywhere}
 </div>
 <p role="alert" id="message"></p>
 <div class="cards" id="cards"></div>
+<section id="checksSection" hidden>
+<h2>Проверки CI за весь тест</h2>
+<div class="scroll"><table><thead><tr><th>Метрика</th><th>Допуск</th><th>Ухудшение</th><th>Результат</th></tr></thead><tbody id="checks"></tbody></table></div>
+<p class="note">Положительное значение означает рост задержки или снижение пропускной способности. При ошибках, пропущенных запросах или нулевой базе проверка не пройдена.</p>
+</section>
 <section>
 <div class="heading"><h2 id="chartTitle"></h2><select id="metric" aria-label="Метрика графика"></select></div>
 <p id="caption"></p>
@@ -107,6 +112,11 @@ footer{padding:16px 4px;font-size:13px;color:var(--sub);overflow-wrap:anywhere}
 <section>
 <h2>Сводка по версиям</h2>
 <div class="scroll"><table><thead><tr><th>Метрика</th><th>А</th><th>B</th><th>Разница B − А</th><th>Изменение</th></tr></thead><tbody id="metrics"></tbody></table></div>
+</section>
+<section id="resourcesSection" hidden>
+<h2>Ресурсы контейнеров за весь тест</h2>
+<div class="scroll"><table><thead><tr><th>Контейнер</th><th>Версия</th><th>Раунд</th><th>Замеры</th><th>CPU сред. / пик, %</th><th>RAM сред. / пик, МиБ</th></tr></thead><tbody id="resources"></tbody></table></div>
+<p class="note">Показаны все контейнеры, включая зависимости. 100% CPU соответствует одному ядру. Короткие пики между замерами могут быть пропущены.</p>
 </section>
 <section id="historySection" hidden>
 <h2 id="historyTitle"></h2>
@@ -153,8 +163,35 @@ function stageLabel(data,i){
   const stage=data.stages[i?i-1:0];
   return (i?i+' · ':'')+stage.rps+' RPS · '+stage.seconds+' с';
 }
+function renderDiagnostics(data){
+  el('checksSection').hidden=!data.checks?.length;
+  el('checks').replaceChildren();
+  for(const c of data.checks||[]){
+    const tr=text('tr','');
+    const status=c.change==null?'Недостаточно данных':c.passed?'Пройдена':'Регрессия';
+    tr.append(text('td',c.metric),text('td',fmt(c.limit)+'%'),text('td',c.change==null?'—':signed(c.change)+'%'),
+      text('td',status,c.passed?'better':'worse'));
+    el('checks').append(tr);
+  }
+  el('resourcesSection').hidden=!data.resources;
+  el('resources').replaceChildren();
+  for(const version of ['A','B']){
+    for(let i=1;i<=data.rows[0].a.rounds.length;i++){
+      const rows=(data.resources||[]).filter(r=>r.version===version && r.round===i);
+      if(!rows.length) rows.push({container:'Нет замеров',samples:0});
+      for(const r of rows){
+        const tr=text('tr','');
+        const pair=(a,b)=>r.samples?fmt(a)+' / '+fmt(b):'—';
+        const cells=[r.container,version,i,r.samples,pair(r.cpu,r.peakCpu),pair(r.memory,r.peakMemory)];
+        tr.append(...cells.map(v=>text('td',v)));
+        el('resources').append(tr);
+      }
+    }
+  }
+}
 function loadReport(){
   const data=current();
+  renderDiagnostics(data);
   document.title=data.project+' · ScaleBench';
   el('project').textContent=data.project;
   el('subtitle').textContent=longDate(data.timestamp)+'  ·  Раундов на версию — '+data.rows[0].a.rounds.length+
@@ -259,6 +296,11 @@ function readData(source){
      !r.rows.every(x=>typeof x.service==='string' && Number.isInteger(x.stage) && x.stage>=0 && x.stage<=r.stages.length &&
        series(x.a) && series(x.b) && x.a.rounds.length===x.b.rounds.length)) throw Error();
   // Every filter combination must have a row before adding the report.
+  if(r.checks!==undefined && (!Array.isArray(r.checks) || !r.checks.every(c=>typeof c.metric==='string' &&
+    Number.isFinite(c.limit) && (c.change===null || Number.isFinite(c.change)) && typeof c.passed==='boolean'))) throw Error();
+  if(r.resources!==undefined && (!Array.isArray(r.resources) || !r.resources.every(s=>['A','B'].includes(s.version) &&
+    Number.isInteger(s.round) && typeof s.container==='string' && Number.isInteger(s.samples) &&
+    [s.cpu,s.peakCpu,s.memory,s.peakMemory].every(Number.isFinite)))) throw Error();
   const scopes=new Set(r.rows.map(x=>x.service));
   const stages=[0];
   if(r.stages.length>1) r.stages.forEach((s,i)=>{if(s.rps) stages.push(i+1);});

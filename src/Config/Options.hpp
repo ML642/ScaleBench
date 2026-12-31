@@ -2,6 +2,7 @@
 
 #include "NginxImport.hpp"
 #include "Workload/TrafficPlan.hpp"
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,10 @@ namespace scalebench {
 
         int port = 80;
         int concurrency = 32;
+        bool monitor = false;
+        std::optional<double> p95_regression;
+        std::optional<double> p99_regression;
+        std::optional<double> throughput_regression;
         int replicas = 3;
         std::vector<unsigned> weights;
         std::vector<std::string> strategies;

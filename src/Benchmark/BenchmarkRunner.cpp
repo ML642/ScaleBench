@@ -1,5 +1,6 @@
 #include "BenchmarkRunner.hpp"
 #include "Docker/Compose.hpp"
+#include "Docker/Monitor.hpp"
 #include "Docker/Container.hpp"
 #include "Http/HttpClient.hpp"
 #include "Metrics/BenchmarkReport.hpp"
@@ -15,7 +16,7 @@ using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 
 Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
-                ILoadBalancingStrategy& strategy, const volatile std::sig_atomic_t& interrupted) {
+                const std::vector<std::string>& containers, ILoadBalancingStrategy& strategy, const volatile std::sig_atomic_t& interrupted) {
     const auto& traffic = opts.traffic;
     const auto plan = schedule(traffic);
     const int planned = static_cast<int>(plan.size());
@@ -70,6 +71,7 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
         for (int count : per_path) breakdown.emplace_back(count);
     }
 
+    Monitor monitor(opts.monitor, containers);
     const auto start = Clock::now();
     const auto finish = start + std::chrono::seconds(traffic.duration());
     std::size_t next = 0;
@@ -119,7 +121,7 @@ Trial run_trial(const std::vector<HttpTarget>& targets, const Options& opts,
     }
 
     const double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
-    Trial trial{report.finish(elapsed), std::move(counts), overlapping, {}, {}};
+    Trial trial{report.finish(elapsed), std::move(counts), overlapping, {}, {}, monitor.finish()};
     if (!interrupted) {
         for (std::size_t i = 0; i < stage_reports.size(); ++i) {
             auto& results = trial.stages.emplace_back();
@@ -156,22 +158,24 @@ Trial run_benchmark(const Options& options, const volatile std::sig_atomic_t& in
         auto targets = project.start(options.services, interrupted);
         if (interrupted) return {};
         std::cout << "Combined load | " << options.traffic.describe() << std::endl;
-        auto result = run_trial(targets, options, *strategy, interrupted);
+        auto result = run_trial(targets, options, project.containers(), *strategy, interrupted);
         project.stop();
         return result;
     }
     if (!options.services.empty()) {
         Network network;
         std::deque<Container> containers;
+        std::vector<std::string> ids;
         std::vector<HttpTarget> targets;
         for (const auto& service : options.services) {
             if (interrupted) return {};
             auto& container = containers.emplace_back(service.image, service.port, &network, service.name);
+            ids.push_back(container.id());
             targets.push_back({container.url(service.port, ""), targets.size()});
             std::cout << service.name << " | " << service.image << " | " << targets.back().origin << '\n';
         }
         std::cout << "Combined load | " << options.traffic.describe() << std::endl;
-        auto result = run_trial(targets, options, *strategy, interrupted);
+        auto result = run_trial(targets, options, ids, *strategy, interrupted);
         for (auto& container : containers) container.remove();
         return result;
     }
@@ -185,7 +189,7 @@ Trial run_benchmark(const Options& options, const volatile std::sig_atomic_t& in
         std::cout << url << " | " << endpoints.size() << " endpoints";
     std::cout << " | " << options.traffic.describe() << std::endl;
 
-    auto result = run_trial({{url}}, options, *strategy, interrupted);
+    auto result = run_trial({{url}}, options, {container.id()}, *strategy, interrupted);
     container.remove();
     return result;
 }
