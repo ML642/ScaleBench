@@ -1,4 +1,4 @@
-# ScaleBench — HTTP Load Testing Across Git Versions
+# ScaleBench - HTTP Load Testing Across Git Versions
 
 ScaleBench is a C++20 CLI that runs the same HTTP workload against two Git revisions of your application. It starts each Docker Compose stack with its dependencies, waits for readiness and cleans up after each run. Use `--report` to compare P95 and P99 latency, throughput, errors and unsent requests by service in an offline HTML report.
 
